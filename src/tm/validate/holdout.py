@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from tm.config import project_root
+from tm.config import ledger_root, project_root
 from tm.data.store import Timeframe, read_bars
 from tm.ledger import store
 
@@ -48,7 +48,7 @@ If this file is empty, that is the healthy state.
 
 
 def log_path() -> Path:
-    return project_root() / "data" / "holdout" / LOG_NAME
+    return ledger_root() / "data" / "holdout" / LOG_NAME
 
 
 class HoldoutVoided(RuntimeError):

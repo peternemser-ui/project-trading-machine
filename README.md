@@ -1,0 +1,189 @@
+# Project Trading Machine
+
+Multi-asset, near-24/7 systematic trading system executing through Interactive Brokers.
+A deterministic alpha layer wrapped in a calibrated governance layer.
+
+**Status: Phase 0 complete, Phase 1 substantially complete. Zero live orders. No broker
+connection. Nothing is tradeable** — `spec_verified` is `no` for every instrument, which is a
+hard gate until the registry is reconciled against IBKR `reqContractDetails`.
+
+Read `CLAUDE.md` first. It is the doctrine log: the precedence stack, the pre-registered
+thresholds, the hard rules and what each one's enforcing checker is, the venue facts, and every
+dated decision with what it supersedes. It is the authority; this file is orientation.
+
+---
+
+## Quick start
+
+```bash
+# Nothing to install: numpy, pandas, pyarrow, scipy, sklearn, pyyaml, pydantic are already present.
+# Python 3.14 (the plan said 3.12; see doctrine conflict C3).
+
+python -m pytest -q                              # 129 tests
+python tools/validate.py --self-test             # validate the validator
+python tools/universe_audit.py --by-sleeve       # what is reachable at your capital
+python -m tm.features.features --symbol MES --synthetic --asof last
+```
+
+`PYTHONPATH=src` is needed for `python -m tm.*` (pytest reads it from `pyproject.toml`).
+
+---
+
+## The three findings that shaped this build
+
+Each one invalidated something the plan assumed. All are in the doctrine log with dates.
+
+**1. IBKR crypto spot cannot hold a stop.** The TWS API supports only Market (IOC, requires
+`cashQty`) and Limit for crypto — no stop, no bracket, no OCA. On the one asset class that is
+genuinely 24/7, the broker will not hold your protective order. Crypto therefore routes to
+*futures* by default (Coinbase nano BTI/ETI at 24/7, CME MBT/MET at 23/5), and spot is capped at
+8% of portfolio behind a watchdog with a 0.5x size multiplier. The residual gap risk is
+irreducible and is stated rather than papered over (conflict C2).
+
+**2. My pre-registered validation thresholds were on the wrong scale.** DSR >= 0.60 and
+PBO <= 0.35 were written before the statistics existed. Measured against a null of 12 all-noise
+panels: DSR ranged 0.33-0.62, PBO ranged 0.41-0.65 with a median of 0.5002 (exactly the
+theoretical value). Both bars admitted pure noise. Corrected to DSR >= 0.95 and PBO <= 0.20, and
+OOS retention >= 0.50 was added because it separated the cases far more cleanly.
+
+**3. Stop timeframe drives the capital requirement, so the two sleeves cannot share a universe.**
+Daily ATR is about 4.9x hourly ATR, so a trend sleeve needs roughly five times the equity per
+contract that a mean-reversion sleeve needs on the same instrument. At USD 45,000: mean reversion
+reaches 12 of 14 instruments across all 5 clusters; trend reaches 7 of 14 across crypto and FX
+only. This partly inverts the plan's recommendation — the better-evidenced sleeve is the
+capital-constrained one. Whether a crypto/FX-only trend sleeve has enough breadth is left to
+Phase 3 validation rather than settled by argument.
+
+A fourth finding set the capital assumption: at USD 20,000 a 0.40% risk budget is USD 80/trade,
+below the risk of one micro contract at a 2.0x ATR stop for seven of ten instruments. Reference
+equity is now USD 45,000, which keeps every pre-registered risk number intact.
+
+---
+
+## Architecture
+
+```
+LAYER A -- ALPHA (deterministic, code only, zero LLM)
+  data ingest -> feature store -> playbook signals -> regime router
+  -> portfolio construction -> vol-targeted sizing -> ticket
+  Identical code in backtest and live. This is where edge lives.
+                              |
+                              v  every ticket, no exceptions
+LAYER B -- GOVERNANCE
+  gate panel -> decision form S1-S4 + assumption tags + falsifier
+  -> five deterministic checkers  <== HARD BLOCK, no override
+  -> calibration ledger -> doctrine log -> playbook registry
+  -> staged autonomy -> operator dashboard
+                              |
+                              v
+            IBKR router + synthetic-stop watchdog
+```
+
+Layer A is LLM-free by design: a short-term engine firing on 5-60 minute bars cannot route every
+signal through a frontier-model chain, and determinism is a hard requirement because the
+golden-replay test is what makes the backtest trustworthy. The LLM seats move to where they are
+decisive — **blind verification governs playbook promotion**, not individual signals, because
+that is the decision where confirmation bias is most expensive.
+
+---
+
+## What is built
+
+| Area | Module | State |
+|---|---|---|
+| Doctrine, precedence, pre-registered thresholds | `CLAUDE.md` | complete |
+| Capital envelope (the mandate) | `config/risk.yml` | complete, pre-registered |
+| Instrument registry, 14 names, 5 clusters | `config/instruments.csv` | complete, **unverified specs** |
+| Gate panels, 3 asset classes | `config/gates/*.yml` | taxonomy complete, evaluator pending |
+| Error-pattern register, 41 numbered entries | `pitfalls.md` | seeded |
+| Config loading, envelope invariants | `src/tm/config.py` | complete |
+| Instruments, tick rounding, cost model | `src/tm/instruments.py` | complete |
+| Sessions, rolls, holidays | `src/tm/data/calendars.py` | complete (2024-2027) |
+| Parquet bar store, integrity checks | `src/tm/data/store.py` | complete |
+| IBKR pacing throttle | `src/tm/data/throttle.py` | complete |
+| Deterministic synthetic bars, 5 regimes | `src/tm/data/synthetic.py` | complete |
+| Features, 28 with provenance, no lookahead | `src/tm/features/features.py` | complete |
+| Position sizing, capital envelope in code | `src/tm/alpha/sizing.py` | complete |
+| Sharpe / PSR / **Deflated Sharpe** / MinTRL | `src/tm/validate/metrics.py` | complete |
+| **PBO via CSCV** | `src/tm/validate/pbo.py` | complete |
+| Purged k-fold + embargo, walk-forward | `src/tm/validate/purged_cv.py` | complete |
+| Trial counter (multiplicity defence) | `src/tm/validate/trials.py` | complete |
+| Read-once holdout guard | `src/tm/validate/holdout.py` | complete |
+| Ledger: 5 CSVs, 89-column decision schema | `src/tm/ledger/` | schemas frozen |
+| Test suite | `tests/` | 129 passing |
+
+## What is not built
+
+Phase 2 onward, in dependency order:
+
+- **IBKR connectivity** (`src/tm/exec/`) — `ib_async`, contract resolution, `tools/verify_specs.py`.
+  Until this runs, `spec_verified` stays `no` and nothing is tradeable. **This is the next step.**
+- **The five checkers** (`src/tm/checkers/`) — gate evaluator, blindness linter, falsifiability
+  linter, will-not-transmit ticket linter, decision-consistency checker. The doctrine names them
+  as the enforcement for rules H1-H15; until they exist those rules are `[PROSE-ONLY]`.
+- **Backtest engine** (`src/tm/backtest/`) — event-driven, sharing `features.py` and `sizing.py`
+  with live. Cost and fill models.
+- **Sleeves** (`src/tm/alpha/sleeves/`) — S1 trend, S2 mean reversion, regime router.
+- **Governance** (`src/tm/governance/`) — decision form, assumption ledger, discrimination test.
+- **Watchdog** (`src/tm/watchdog/`) — synthetic stops for crypto spot, mutual deadman heartbeat.
+- **Calibration ledger scoring** — Brier, log-loss, reliability curve, miss-direction split.
+- **Journal export** (`journal.xlsx`) and the operator dashboard.
+
+---
+
+## Phase 1 acceptance tests
+
+| # | Criterion | State |
+|---|---|---|
+| 1 | `features.py --symbol X --asof D` emits feature JSON; three values hand-checked against a broker chart | CLI **done**; hand-check **blocked** — needs IB Gateway |
+| 2 | Determinism replay byte-identical | **done** — `tests/golden/`, including cross-process with differing `PYTHONHASHSEED` |
+| 3 | Validator correctly rejects a deliberately overfit toy strategy | **done** — `tools/validate.py --self-test` |
+| 4 | Cost model reproduces IBKR's published crypto minimum and micro-futures round turn | **done** — `tests/unit/test_core.py` |
+
+Acceptance test 1 is the only one that cannot be completed without a broker connection, and it is
+deliberately the one that matters most: it is the check that the data layer is telling the truth.
+
+---
+
+## Discipline mechanisms, and why each exists
+
+These are the parts that are easy to skip and expensive to add later.
+
+- **`trials.csv`** logs every parameter set ever evaluated, including abandoned ones. That count
+  feeds the Deflated Sharpe threshold, so looking harder provably raises the bar. It cannot be
+  reconstructed after the fact — nobody remembers the forty variants they discarded in week two.
+- **`data/holdout/`** is a physically separate tree, read once per playbook, every read logged to
+  `HOLDOUT_READS.md` with a stated reason. A second read voids the playbook.
+- **`decisions.csv`** has an empty `falsifier_outcome` column. That empty column is what converts
+  opinions into a track record.
+- **Every no-trade is logged** with its hypothetical ticket and shadow-tracked. Without that
+  channel over-abstention is invisible, and over-abstention is a real error, not a safe default.
+- **`pitfalls.md`** is append-only and numbered, cited by number. Entries are patterns, not
+  incidents.
+- **Tests write to an isolated ledger** (`TM_LEDGER_ROOT`). Without it, test rows would inflate
+  the trial count and silently raise the DSR bar for every future real evaluation.
+
+---
+
+## Honest caveats
+
+1. **No alpha is demonstrated.** Nothing in this repository shows that any strategy makes money.
+   The validation harness exists first precisely because the honest answer may be "not yet", and
+   Phase 3 may kill both sleeves. That would be the system working.
+2. **Every instrument spec is unverified.** The numbers in `config/instruments.csv` are a baseline
+   for comparison against IBKR, not an authority. Trusting a tick value typed from memory is the
+   exact hallucination failure this architecture exists to catch.
+3. **Coinbase nano specs (BTI, ETI) are guesses** and marked `pending`. Their bracket behaviour
+   must be verified empirically, not assumed — and they are the only genuinely 24/7 instruments
+   with native stop support, so this matters more than it looks.
+4. **The spread proxy is a proxy.** Corwin-Schultz conflates volatility with spread on volatile
+   bars. Gate replay uses the calibrated `typical_spread_ticks` from the registry instead;
+   C-S is a relative indicator only.
+5. **Roll dates are approximated** as the third Friday of a contract month. Right for the
+   equity-index and FX micros, wrong for several commodity contracts. Replaced by
+   `reqContractDetails` expiry dates in Phase 2.
+6. **The holiday calendar runs out on 2027-12-31** and raises `CalendarRangeError` past it rather
+   than guessing. Extending it is a two-minute edit; a silently wrong holiday can corrupt a year
+   of backtest results.
+7. **Metals are unreachable** at reference equity (MGC needs about USD 70,000). The universe is
+   four effective clusters, not five.

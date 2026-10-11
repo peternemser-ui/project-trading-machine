@@ -22,7 +22,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from tm.config import project_root
+from tm.config import ledger_root
 from tm.ledger.schemas import (
     LEDGER_FILES,
     OPERATOR_OWNED_COLUMNS,
@@ -36,7 +36,7 @@ def code_version() -> str:
     try:
         out = subprocess.run(
             ["git", "describe", "--always", "--dirty", "--tags"],
-            cwd=project_root(),
+            cwd=Path(__file__).resolve().parent,
             capture_output=True,
             text=True,
             timeout=5,
@@ -56,7 +56,7 @@ def new_decision_id() -> str:
 def ledger_path(filename: str) -> Path:
     if filename not in LEDGER_FILES:
         raise KeyError(f"{filename!r} is not a known ledger file; expected {sorted(LEDGER_FILES)}")
-    return project_root() / filename
+    return ledger_root() / filename
 
 
 def ensure_exists(filename: str) -> Path:

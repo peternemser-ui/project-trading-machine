@@ -11,12 +11,22 @@ can always be traced to the exact mandate that governed it (doctrine section 6, 
 from __future__ import annotations
 
 import hashlib
+import os
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+#: Env var that redirects where ledger CSVs and runtime state are written.
+#:
+#: Tests MUST set this. Without it, a test run appends rows to the real decisions.csv and
+#: trials.csv, which corrupts the track record and silently inflates every future DSR (the
+#: trial count would include test rows). Config and bar data still resolve against the real
+#: project root; only mutable output moves.
+LEDGER_ROOT_ENV = "TM_LEDGER_ROOT"
 
 
 def project_root() -> Path:
@@ -33,6 +43,34 @@ def project_root() -> Path:
         "Could not locate project root (looked for a directory containing both "
         "CLAUDE.md and config/). Run from inside the repository."
     )
+
+
+def ledger_root() -> Path:
+    """Where mutable output goes: ledger CSVs, state, reports.
+
+    Defaults to the project root. Overridden by ``TM_LEDGER_ROOT`` so that tests cannot write
+    into the production track record.
+    """
+    override = os.environ.get(LEDGER_ROOT_ENV)
+    if override:
+        p = Path(override)
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+    return project_root()
+
+
+@contextmanager
+def ledger_root_override(path: Path | str):
+    """Temporarily redirect ledger output. Used by the pytest fixture."""
+    prev = os.environ.get(LEDGER_ROOT_ENV)
+    os.environ[LEDGER_ROOT_ENV] = str(path)
+    try:
+        yield Path(path)
+    finally:
+        if prev is None:
+            os.environ.pop(LEDGER_ROOT_ENV, None)
+        else:
+            os.environ[LEDGER_ROOT_ENV] = prev
 
 
 def _sha256(path: Path) -> str:

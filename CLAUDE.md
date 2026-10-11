@@ -210,3 +210,83 @@ forbidden is moving a threshold after seeing a *candidate's* score; calibrating 
 its own null before any candidate exists is how the bar becomes meaningful in the first place.
 
 The corrected numbers are mirrored in `config/risk.yml` under `validation`.
+
+### 2026-10-11 — Reference equity set to USD 45,000; envelope unchanged
+**Supersedes nothing.** Adds `capital.reference_equity_usd` to the mandate. Every pre-registered
+risk number in section 2 and in `config/risk.yml` is **unchanged** by this decision.
+
+Finding that prompted it. Sizing was implemented and immediately showed that at USD 20,000 a
+0.40% risk budget is USD 80/trade, which is below the risk of one micro contract at a 2.0x ATR
+stop for seven of the ten instruments in the Phase 1 universe:
+
+| instrument | risk of 1 contract @ 2.0x ATR | min equity at 0.40% |
+|---|---|---|
+| MET  | USD 19   | USD 4,750 |
+| M6A  | USD 80   | USD 20,000 |
+| M6E  | USD 101  | USD 25,300 |
+| M2K  | USD 120  | USD 30,000 |
+| MCL  | USD 150  | USD 37,500 |
+| MES  | USD 180  | USD 45,000 |
+| MGC  | USD 280  | USD 70,000 |
+| MNQ  | USD 380  | USD 95,000 |
+| MBT  | USD 440  | USD 110,000 |
+| SIL  | USD 1,100 | USD 275,000 |
+
+At USD 20,000 only M6A and MET were reachable — FX and micro-ether, two clusters — which
+collapses the diversification the regime router depends on and leaves both sleeves without the
+instruments they were designed for.
+
+Three resolutions existed: raise per-trade risk to ~0.90% (which makes one losing trade consume
+90% of the daily loss limit and changes what "low risk" means), tighten stops below 1.5x ATR
+(which buys sizing viability by placing the stop inside normal noise — a bad trade), or fund to
+the level the envelope was designed for. **The operator chose to fund to ~USD 45,000.**
+
+Consequence: at USD 45,000 the reachable universe is **MES, M2K, MCL, M6E, M6A, MET** — six
+instruments across four clusters (equity index, energy, FX, crypto). MGC, MNQ, MBT and SIL remain
+in the registry as designed-for but out of reach; they are not marked `deferred` because the
+sizing gate already refuses them with a named reason and a logged row (H5/H6), which is the
+correct mechanism. `tools/universe_audit.py` reports reachability explicitly so this is visible
+before a decision rather than discovered during one.
+
+Standing caveat: metals exposure is unavailable at this capital level (MGC needs USD 70,000).
+A four-cluster universe is adequate but thinner than the five the gate taxonomy anticipates.
+
+### 2026-10-11 — Stop timeframe drives capital requirement; sleeve allocation revised
+**Supersedes** the implicit assumption in the build plan that both sleeves could run on the same
+universe. It cannot, and the reason is arithmetic rather than strategic.
+
+A stop is sized in ATR of the timeframe the trade is held over. Daily ATR is roughly
+`sqrt(24)` ~ 4.9x hourly ATR, so a trend sleeve holding for days needs a stop about five times
+wider than a mean-reversion sleeve holding for hours, and therefore about five times the equity
+to hold one contract of the same instrument.
+
+Measured at USD 45,000 with 0.40% risk and a 2.0x ATR stop (`tools/universe_audit.py --by-sleeve`):
+
+| sleeve | stop timeframe | reachable | clusters |
+|---|---|---|---|
+| S2 mean reversion | 1h ATR | 12 / 14 | all 5 (crypto, energy, equity index, FX, metals) |
+| S1 trend | 1d ATR | 7 / 14 | 2 only (crypto, FX) |
+
+S1 on MES would need roughly USD 184,000; the next instrument it unlocks at all is M2K at
+USD 66,000.
+
+**Revised allocation, and it partly inverts the plan's recommendation.** The plan leaned toward
+trend as the better-evidenced edge (Moskowitz-Ooi-Pedersen; a century of trend-following data).
+That evidence is unchanged, but at this capital level trend can only be expressed on crypto and
+FX, while mean reversion is the sleeve that reaches a diversified universe. So:
+
+* **S1 trend** is scoped to the crypto and FX instruments (BTI, ETI, BTC, ETH, M6A, M6E, MET).
+  Note that four of those seven are genuinely 24/7, which fits the operator's 24/7 requirement
+  well — trend on always-open instruments is a coherent sleeve, not a consolation.
+* **S2 mean reversion** is scoped to the full reachable universe and carries the diversification.
+* The regime router still arbitrates between them, but it now arbitrates over *different and
+  partly disjoint* instrument sets, which must be modelled explicitly rather than assumed away.
+
+Not resolved by tightening the trend stop below ~1.5x daily ATR: that places the stop inside
+normal daily noise and converts a trend system into a random stop-out generator. Rejected for
+the same reason the 0.75x ATR option was rejected earlier today — buying sizing viability by
+making the strategy worse is not a trade worth making.
+
+Open question carried forward: whether a trend sleeve restricted to crypto and FX retains enough
+breadth to be worth running at all, or whether S1 should be deferred until equity supports
+equity-index and commodity trend. **To be decided by the Phase 3 validation, not by argument.**

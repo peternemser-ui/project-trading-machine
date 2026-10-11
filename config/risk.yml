@@ -7,18 +7,26 @@
 # Nothing in the code reads the comments.
 
 capital:
+  # Reference equity the envelope is designed around. Set 2026-10-11 after measuring that a
+  # 0.40% risk budget at USD 20,000 (USD 80/trade) is below the cost of one micro contract at a
+  # 2.0x ATR stop, leaving only M6A and MET tradeable. See CLAUDE.md section 6.
+  #
+  # Sizing reads LIVE equity, never this number. It exists so the universe audit can report
+  # which instruments are reachable, and so the mandate states its own design point.
+  reference_equity_usd: 45000
+
   # Fraction of portfolio the engine may NEVER touch. Cash / SGOV / T-bills.
-  reserve_pct: 0.75              # USD 15,000 untouchable
+  reserve_pct: 0.75              # USD 33,750 untouchable at reference equity
 
   # Ceiling on (futures initial margin + crypto spot notional) combined.
   # This is NOT the risk basis. It governs exposure, not loss. See risk_per_trade.
-  deployment_cap_pct: 0.25       # USD 5,000 deployable
+  deployment_cap_pct: 0.25       # USD 11,250 deployable at reference equity
 
 risk_per_trade:
   # Fraction of TOTAL PORTFOLIO equity risked between entry and hard stop.
   # Deliberately a different number from deployment_cap_pct, doing a different job.
-  base_pct: 0.0040               # USD 80 per trade
-  max_pct: 0.0060                # USD 120 hard ceiling, never exceeded
+  base_pct: 0.0040               # USD 180 per trade at reference equity
+  max_pct: 0.0060                # USD 270 hard ceiling at reference equity
   min_pct: 0.0010                # below this, sizing returns no_trade rather than a token position
 
   # No sizing output may exceed this fraction of the full Kelly stake implied by the
@@ -27,8 +35,8 @@ risk_per_trade:
   kelly_cap_fraction: 0.25
 
 portfolio:
-  open_heat_max_pct: 0.020       # USD 400 total risk across all open positions
-  cluster_heat_max_pct: 0.010    # USD 200 per correlation cluster
+  open_heat_max_pct: 0.020       # USD 900 total risk across all open positions
+  cluster_heat_max_pct: 0.010    # USD 450 per correlation cluster
   max_positions: 6
   max_positions_per_cluster: 2
   target_annual_vol: 0.10        # scale the book toward 10% annualised vol
@@ -44,9 +52,9 @@ sizing:
 circuit_breakers:
   # Each HALTS the engine to manual. Restart requires an explicit operator action
   # and writes a logged row. There is no automatic resume.
-  daily_loss_pct: 0.010          # USD 200
-  weekly_loss_pct: 0.025         # USD 500
-  monthly_loss_pct: 0.050        # USD 1,000
+  daily_loss_pct: 0.010          # USD 450
+  weekly_loss_pct: 0.025         # USD 1,125
+  monthly_loss_pct: 0.050        # USD 2,250
   consecutive_losses: 5
   slippage_deviation_sigma: 2.0
   data_staleness_sec: 120        # heartbeat miss -> flatten-or-alert
@@ -56,7 +64,7 @@ circuit_breakers:
 crypto:
   # Crypto spot cannot hold a broker-side stop (venue fact, CLAUDE.md section 4).
   # These three controls are the compensation. See open conflict C2.
-  spot_notional_max_pct: 0.08    # USD 1,600 ceiling on synthetic-stop exposure
+  spot_notional_max_pct: 0.08    # USD 3,600 ceiling on synthetic-stop exposure
   spot_size_multiplier: 0.5      # halve any spot position relative to computed size
   spot_min_order_usd: 1500.0     # below this the USD 1.75 commission minimum dominates
   prefer_futures: true           # route crypto to nano/CME futures whenever available

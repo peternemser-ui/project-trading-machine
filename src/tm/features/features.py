@@ -22,6 +22,7 @@ Seats never estimate a number from a chart (rule H8). They read this output.
 from __future__ import annotations
 
 import json
+import sys
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -456,3 +457,107 @@ def unknown_features(fs: FeatureSet) -> list[str]:
         elif float(v) != float(v):
             bad.append(k)
     return sorted(bad)
+
+
+# ---------------------------------------------------------------------------
+# CLI. Phase 1 acceptance test 1.
+#
+#   python -m tm.features.features --symbol MES --asof 2024-06-03T14:00:00Z
+#   python -m tm.features.features --symbol MES --synthetic --asof last
+#
+# Emits the feature JSON a seat would read. Hand-check three values against a broker chart:
+# any divergence is a data-layer bug, not a rounding quirk.
+# ---------------------------------------------------------------------------
+
+
+def _main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    from tm.data.store import read_bars
+    from tm.instruments import get as get_instrument
+
+    ap = argparse.ArgumentParser(
+        prog="python -m tm.features.features",
+        description="Compute the feature set for one instrument at one instant.",
+    )
+    ap.add_argument("--symbol", required=True)
+    ap.add_argument("--timeframe", default="1h", choices=[t.value for t in Timeframe])
+    ap.add_argument("--asof", default="last", help="ISO8601 UTC instant, or 'last'")
+    ap.add_argument(
+        "--synthetic",
+        action="store_true",
+        help="generate deterministic synthetic bars instead of reading the store "
+        "(for pipeline checks before IBKR data exists; output is clearly marked)",
+    )
+    ap.add_argument("--bars", type=int, default=3000, help="synthetic bar count")
+    ap.add_argument("--seed", type=int, default=20261011)
+    ap.add_argument("--show-unknown", action="store_true", help="list NaN/unknown features")
+    a = ap.parse_args(argv)
+
+    try:
+        inst = get_instrument(a.symbol)
+    except KeyError as e:
+        # A clean message, not a traceback: outside the approved universe is a hard gate, and
+        # the operator should read the reason rather than a stack.
+        print(f"error: {e.args[0]}", file=sys.stderr)
+        return 2
+    tf = Timeframe(a.timeframe)
+
+    if a.synthetic:
+        from tm.data.synthetic import Regime, SyntheticSpec, generate
+
+        bars = generate(
+            SyntheticSpec(
+                symbol=a.symbol,
+                timeframe=tf,
+                regime=Regime.REGIME_SWITCHING,
+                seed=a.seed,
+                n_bars=a.bars,
+                start=pd.Timestamp("2024-01-03 00:00:00Z"),
+                start_price=inst.indicative_price_usd,
+                annual_vol=0.18,
+            ),
+            inst,
+        )
+    else:
+        bars = read_bars(a.symbol, tf)
+
+    frame = compute_frame(bars, inst, tf)
+
+    if a.asof == "last":
+        idx = -1
+    else:
+        want = pd.Timestamp(a.asof)
+        if want.tzinfo is None:
+            want = want.tz_localize("UTC")
+        eligible = frame.index[frame["ts"] <= want]
+        if len(eligible) == 0:
+            print(
+                f"error: no bar at or before {want}; series starts {frame['ts'].iloc[0]}",
+                file=sys.stderr,
+            )
+            return 2
+        # The LAST bar at or before the instant: using a later bar would be lookahead.
+        idx = int(eligible[-1])
+
+    fs = at_bar(frame, inst, tf, idx)
+
+    if a.synthetic:
+        print("# WARNING: SYNTHETIC DATA. Not market data. For pipeline checks only.", file=sys.stderr)
+    print(fs.to_json())
+
+    unknown = unknown_features(fs)
+    if unknown:
+        print(
+            f"# {len(unknown)} feature(s) unknown/NaN at this bar -- these must GATE the "
+            f"decision, not become zeros",
+            file=sys.stderr,
+        )
+        if a.show_unknown:
+            for u in unknown:
+                print(f"#   {u}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_main())
