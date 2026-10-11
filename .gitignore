@@ -29,3 +29,7 @@ config/secrets.yml
 # The journal is regenerated from decisions.csv, but operator comments are read back in,
 # so it IS tracked. decisions.csv and friends are the source of truth and are tracked.
 ~$*.xlsx
+
+# Synthetic demo ledger. Regenerate with:
+#   TM_LEDGER_ROOT=./demo python tools/make_demo_data.py
+demo/
