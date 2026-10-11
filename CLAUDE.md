@@ -1,0 +1,212 @@
+# Doctrine Log — Project Trading Machine
+
+Append-only. Dated entries, newest appended at the bottom of each section. Superseded rules are
+**marked, never deleted** — that is what makes performance attribution across rule versions possible.
+
+---
+
+## 0. Precedence stack
+
+Conflicts resolve mechanically, top wins. Never by argument.
+
+1. **Live venue / broker rules** (IBKR order-type limits, exchange sessions, position limits)
+2. **Mandate** (`config/risk.yml` capital envelope — the hard ceilings)
+3. **Playbook spec** (`playbooks/<name>.md`)
+4. **Derived doctrine** (entries in this file)
+5. **Intuition** (never overrides 1-4; may only propose a new dated entry)
+
+A rule that lives only in prose will be violated. Every rule below that *can* be enforced by a
+deterministic checker **must** name the checker that enforces it. Rules with no enforcing checker are
+marked `[PROSE-ONLY]` and are treated as aspirational until a checker exists.
+
+---
+
+## 1. The asymmetric loss function
+
+Stated out loud, because every downstream default derives from it:
+
+> **We are willing to miss good trades. We are not willing to take one bad trade with confident size.**
+
+Therefore:
+- No-trade is the default on a coin flip.
+- A high no-trade rate is expected and is not a malfunction.
+- **But over-abstention is a real error, not a safe default.** It is measured as its own channel
+  (`counterfactual` label, Module 8). A system that abstains on everything is as broken as one that
+  trades everything; it just fails invisibly.
+
+---
+
+## 2. Pre-registered thresholds
+
+**Written 2026-10-11, before any data exists.** Changing any number here requires a new dated entry in
+section 6 naming what it supersedes, and increments the trial counter for every affected playbook.
+
+### 2.1 Playbook promotion criteria (Module 10)
+
+A playbook may be promoted `research` -> `paper` -> `live_min` -> `live_scaled` -> `auto` only on
+meeting **all** criteria for the target stage. Promotion is per-playbook. There is no global switch.
+
+| Criterion | research->paper | paper->live_min | live_min->live_scaled | live_scaled->auto |
+|---|---|---|---|---|
+| Resolved out-of-sample decisions | 100 | 30 paper | 50 live | 100 live |
+| Deflated Sharpe Ratio (at 2x modelled cost) | >= 0.95 | >= 0.95 | >= 0.90 | >= 0.90 |
+| PBO (CSCV) | <= 0.20 | <= 0.20 | <= 0.25 | <= 0.25 |
+| OOS performance retention (CSCV) | >= 0.50 | >= 0.50 | >= 0.40 | >= 0.40 |
+| Brier score | — | <= 0.24 | <= 0.22 | <= 0.20 |
+| Calibration slope in operating band | — | [0.80, 1.20] | [0.85, 1.15] | [0.90, 1.10] |
+| Checker failures in last N decisions | 0 of 100 | 0 of 50 | 0 of 50 | 0 of 100 |
+| Live-vs-model slippage | — | within 1.5 sigma | within 1.5 sigma | within 1.0 sigma |
+| Mechanism documented here **before** the statistics | required | required | required | required |
+| Untouched holdout result | required, read once | — | — | — |
+| **Blind verifier** verdict on the promotion packet | required | required | required | required |
+
+### 2.2 Automatic demotion (asymmetric, mirrors section 1)
+
+Demotion is immediate and automatic. Restoration requires the **full** promotion criteria again.
+
+| Trigger | Action |
+|---|---|
+| Rolling-50 Brier > promotion threshold + 0.04 | demote one stage |
+| Rolling DSR < 0.70 on nightly re-validation | demote to `paper` |
+| PBO > 0.35 on nightly re-validation | demote to `paper` |
+| Calibration slope outside [0.70, 1.30] | demote to `paper` |
+| Any checker failure on a live decision | demote to `paper`, halt playbook |
+| Slippage > 2 sigma vs model over 20 fills | demote one stage |
+| Re-validation date passed without re-validation | demote to `manual` |
+| Mechanism invalidated (regime/structural change) | demote to `research` |
+
+### 2.3 Re-validation cadence (the decay clause)
+
+Trading rules decay; biology rules do not. Every playbook carries both:
+- **Re-validation date**: 90 days from last validation, maximum.
+- **Sample-size trigger**: every 50 new resolved decisions, whichever comes first.
+
+### 2.4 Statistical minimums
+
+- Per-playbook or per-seat calibration is reported as **"insufficient sample"** below **10** resolved
+  rows. Never read noise as signal.
+- Minimum backtest span per playbook: **3 years** of its native timeframe, or 500 trades, whichever is
+  longer.
+- Holdout: most recent **18 months**, physically separated in `data/holdout/`, **read once per playbook
+  at promotion**. A second read voids it and the playbook returns to `research`.
+
+---
+
+## 3. Hard rules (each names its enforcing checker)
+
+| # | Rule | Enforced by |
+|---|---|---|
+| H1 | Any load-bearing `CONVENTION` or `MODEL-DEFAULT` assumption -> **no trade, no weighing** | `check_decision.py` |
+| H2 | No order transmits without all four exit parts: hard stop, target/trail, time stop, falsifier | `check_ticket.py` |
+| H3 | A `no_trade` ruling may never carry an order | `check_decision.py` |
+| H4 | Size must equal the computed value exactly; never rounded up | `check_ticket.py` |
+| H5 | If size rounds to zero -> `no_trade`, logged with the reason | `sizing.py` + `check_decision.py` |
+| H6 | A fired gate produces no order **and a logged row naming the gate** — never a silent skip | `check_gates.py` |
+| H7 | Two vendors disagreeing on the same series -> no trade | `check_gates.py` |
+| H8 | Seats never estimate a number from a chart; all numerics come from `features.py` | `check_thesis.py` |
+| H9 | A verifier brief containing a direction word, PnL state, position state, or a lean-encoding slug is **refused, not warned** | `check_brief.py` |
+| H10 | A blind no-trade / do-not-promote is **never** reversed by learning the other seats agree. Reversal is permitted only for a demonstrated misread of a verifiable fact (a number, a date, a level) | `[PROSE-ONLY]` — reviewer seat; logged reversals audited weekly |
+| H11 | A falsifier must name an observable present in the feature set and a level present in the ticket | `check_thesis.py`, `check_decision.py` |
+| H12 | Every parameter or rule change is a new trial: increments `trials.csv` and raises the DSR bar | `trials.py` |
+| H13 | Deployment cap, open heat, cluster heat, max positions, margin headroom — any breach -> no trade | `check_gates.py` |
+| H14 | A crypto spot position may not exist without a watchdog synthetic-stop record. Found without one -> **flatten, not adopt** | `watchdog.py` |
+| H15 | Edge must be >= 2x modelled round-trip cost | `check_gates.py` |
+
+**No override path exists that does not write a logged row.**
+
+---
+
+## 4. Known venue facts (precedence level 1 — verified 2026-10-11)
+
+| Fact | Consequence |
+|---|---|
+| IBKR crypto **spot** supports only Market (IOC, requires `cashQty`) and Limit (IOC or cancel-in-5-min). No stop, no bracket, no OCA. | Crypto exposure routes to **futures** by default. Spot requires the watchdog, 0.5x size, 8% notional cap. |
+| IBKR crypto commission 0.12-0.18%, **USD 1.75 minimum per order**, capped at 1% of trade value. | Minimum sensible crypto spot order is about **USD 1,500 notional**. |
+| Coinbase Derivatives nano BTC/ETH futures: 24/7 except Fri 17:00-18:00 ET maintenance. | The only genuinely 24/7 instrument with native stop support. **Bracket behaviour must be verified empirically in Phase 4, not assumed.** |
+| CME Globex micro futures: Sun 18:00 ET -> Fri 17:00 ET with a daily 60-minute halt. | Near-24/5, not 24/7. Session calendar is load-bearing. |
+| IB Gateway requires a **daily restart**; IBKR nightly reset is about 23:45-00:45 ET. | A 24/7 book must treat its own broker vanishing nightly as an expected event. IBC handles relogin. |
+| TWS API pacing: about 50 req/sec (market data lines / 2), max 50 concurrent historical requests, an identical historical request within 15s is a violation, about 60 historical req per 10 min. | Token-bucket throttle plus disk cache in the ingest layer from day one. |
+| Micro futures are exempt from PDT. Equities under USD 25k are not. | **Intraday equities excluded from the Phase 1 universe.** |
+
+---
+
+## 5. Named open conflicts
+
+Recorded rather than silently resolved. Each carries a provisional stance defensible under both readings.
+
+**C1 — "High probability" is ambiguous.**
+The operator stated the goal as "short term high probability low risk trades" and selected both trend
+(win rate about 35-45%, positive skew) and mean reversion (about 60-70%, negative skew). These conflict.
+*Provisional stance:* the objective is **expectancy with calibration**, not win rate. Both sleeves run,
+routed by regime. Revisit once at least 50 resolved decisions exist per sleeve.
+
+**C2 — Crypto spot gap risk is irreducible.**
+No broker-held stop is possible. The watchdog reduces but cannot eliminate the exposure: if both
+processes and the machine die together, the position is unprotected.
+*Provisional stance:* route to futures by default, cap spot at 8% of portfolio, state the risk plainly
+rather than papering over it. Revisit if IBKR adds crypto stop support.
+
+**C3 — Python 3.14 vs the planned 3.12.**
+Only 3.14.0 is installed on this machine. Some quant packages may lack wheels.
+*Provisional stance:* build on 3.14 with the already-installed scientific stack (numpy, pandas, pyarrow,
+scipy, sklearn). Avoid `hypothesis` and `duckdb` for now — seeded deterministic randomized tests replace
+property tests, and pyarrow replaces DuckDB. Revisit at Phase 4 when `ib_async` is required.
+
+---
+
+## 6. Dated entries
+
+### 2026-10-11 — Initial doctrine
+Established section 0 precedence stack, section 1 loss function, section 2 pre-registered thresholds,
+section 3 hard rules H1-H15, section 4 venue facts, section 5 open conflicts C1-C3. Supersedes nothing.
+
+Architecture decision: the eleven decision-pipeline modules are adopted as a **governance layer**
+(Layer B) wrapped around a **deterministic alpha layer** (Layer A). LLM seats are relocated out of the
+per-signal hot path. Blind verification (Module 5) now governs **playbook promotion** rather than
+individual signals, on the reasoning that this is the decision where confirmation bias is most expensive
+and where a frontier-model seat cost is justified. H10 transfers to it intact.
+
+Rationale for Layer A being LLM-free: a short-term engine firing on 5-60 minute bars cannot route every
+signal through a frontier-model chain — too slow, too costly, non-deterministic, and **unbacktestable**.
+Determinism is a hard requirement because the golden-replay test is what makes the backtest and the
+audit trail trustworthy.
+
+### 2026-10-11 — Capital envelope pre-registered
+`config/risk.yml` committed with reserve 75% / deployment cap 25%, per-trade risk 0.40% of portfolio
+(0.60% hard ceiling), open heat 2.0%, cluster heat 1.0%, max 6 positions, 10% target annual vol,
+quarter-Kelly ceiling. Daily / weekly / monthly loss limits 1.0% / 2.5% / 5.0%.
+
+The per-trade **risk basis** (fraction of total portfolio) and the **deployment cap** (fraction of
+portfolio exposable as margin plus notional) are deliberately separate numbers doing separate jobs.
+Conflating them is a known small-account failure — see `pitfalls.md` P-004.
+
+### 2026-10-11 — Validation thresholds corrected against a measured null distribution
+**Supersedes** the DSR and PBO rows in section 2.1 and the DSR row in section 2.2, both written
+earlier today. The original numbers (DSR >= 0.60, PBO <= 0.35) were set before the statistics were
+implemented and were on the wrong scale.
+
+Two errors, both found by the Phase 1 "validate the validator" acceptance test:
+
+1. **The DSR is a probability**, not a ratio. A bar of 0.60 is near the centre of its null
+   distribution, not in the tail. Measured across 12 independent all-noise panels (100 variants,
+   2,000 observations each), the DSR of the in-sample winner ranged 0.33-0.62 with a median of
+   0.48 — so the original 0.60 bar would have admitted pure noise roughly half the time.
+   Corrected to **>= 0.95**, the conventional significance level, which sits well clear of the
+   measured null maximum of 0.624.
+
+2. **PBO centres on 0.50 under the null**, as the theory requires. Measured range across the same
+   12 panels: 0.411-0.646, median 0.5002. A promote bar of 0.35 was therefore inside the null's
+   left tail. Corrected to **<= 0.20**, with demotion above 0.35.
+
+3. **Added OOS performance retention as a promotion criterion.** It separated the cases more
+   cleanly than PBO did: pure noise retained -14% to +8% of its in-sample performance out of
+   sample (median 0.2%), while a genuine persistent edge retained 100%. A statistic that
+   discriminates this sharply belongs in the gate, not only in the diagnostics.
+
+Method note: the thresholds are now set *from* the measured null rather than chosen a priori.
+This is still pre-registration — the null was measured on synthetic noise with no reference to any
+real instrument, playbook or candidate strategy, and no strategy has yet been evaluated. What is
+forbidden is moving a threshold after seeing a *candidate's* score; calibrating a statistic against
+its own null before any candidate exists is how the bar becomes meaningful in the first place.
+
+The corrected numbers are mirrored in `config/risk.yml` under `validation`.

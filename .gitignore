@@ -1,0 +1,31 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.venv/
+venv/
+
+# Data is reproducible from IBKR; do not commit it.
+data/bars/
+data/features/
+
+# Holdout: never committed, never casually copied. Read-once discipline (P-014).
+data/holdout/*
+!data/holdout/.gitkeep
+!data/holdout/HOLDOUT_READS.md
+
+# Runtime state
+state/positions.json
+state/heartbeat/
+reports/
+candidates/*/
+!candidates/.gitkeep
+
+# Secrets
+.env
+config/secrets.yml
+
+# The journal is regenerated from decisions.csv, but operator comments are read back in,
+# so it IS tracked. decisions.csv and friends are the source of truth and are tracked.
+~$*.xlsx

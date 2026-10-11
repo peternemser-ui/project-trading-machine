@@ -1,0 +1,98 @@
+# Gate panel — crypto
+# Two sub-classes with materially different risk profiles. The spot sub-class exists only
+# because the operator asked for crypto access; it is NOT the default route.
+#
+# Venue fact (CLAUDE.md section 4): IBKR crypto SPOT supports only Market(IOC, cashQty) and
+# Limit(IOC or 5-min). No stop, no bracket, no OCA. See open conflict C2.
+
+asset_class: crypto
+
+routing:
+  # Hard preference. Spot is used only when no futures route is available AND the
+  # operator has explicitly enabled it for that decision.
+  prefer_futures: true
+  futures_symbols: [MBT, MET, BTI, ETI]
+  spot_symbols: [BTC, ETH]
+  spot_requires_explicit_enable: true
+
+hard_stops:
+  - instrument_not_in_registry
+  - instrument_status_not_active
+  - spec_not_verified
+  - venue_halted
+  - account_type_not_permitted
+  - crypto_permission_missing          # Crypto Plus / futures permission not on the account
+  - watchdog_not_alive                 # H14: no spot position may exist without the watchdog
+  - watchdog_heartbeat_stale
+
+mandate:
+  allowed_sec_types: [FUT, CRYPTO]
+  allowed_clusters: [crypto]
+  require_registry_entry: true
+  require_spec_verified: true
+
+liquidity:
+  max_spread_bps: 15                   # crypto spreads quoted in bps, not ticks
+  max_spread_ticks: 3                  # futures sub-class
+  min_depth_usd: 25000
+  edge_to_cost_floor: 2.0
+
+cost:
+  # IBKR crypto spot: 0.12-0.18% with a USD 1.75 minimum per order, capped at 1%.
+  # A USD 200 order pays 0.875%. This gate kills small-notional crypto before it starts.
+  spot_min_order_usd: 1500.0
+  spot_commission_pct: 0.0018          # conservative end of the published band
+  spot_commission_min_usd: 1.75
+  spot_commission_cap_pct: 0.01
+
+event_blackout:
+  crypto:
+    - {event: FOMC_statement, before: 60, after: 60}
+    - {event: CPI, before: 30, after: 30}
+    - {event: major_token_unlock, before: 1440, after: 1440}
+    - {event: exchange_maintenance, before: 15, after: 15}
+  all:
+    # Coinbase Derivatives nano maintenance: Fri 17:00-18:00 ET.
+    - {event: coinbase_nano_maintenance, before: 30, after: 15}
+    - {event: roll_window, before: 4320, after: 0}
+
+data_integrity:
+  max_quote_age_sec: 15
+  max_bar_gap_multiple: 3.0
+  require_monotonic_timestamps: true
+  require_no_duplicate_bars: true
+  cross_vendor_check: true
+  cross_vendor_max_bps: 25.0           # crypto venues genuinely disagree more; still a gate
+  min_bars_for_features: 250
+
+risk_budget:
+  check_deployment_cap: true
+  check_open_heat: true
+  check_cluster_heat: true
+  check_max_positions: true
+  check_max_positions_per_cluster: true
+  check_margin_headroom: true
+  margin_headroom_multiple: 2.0
+  check_daily_loss_limit: true
+  check_weekly_loss_limit: true
+  check_monthly_loss_limit: true
+  check_consecutive_losses: true
+  check_order_rate_limits: true
+  # Spot-specific ceiling on synthetic-stop exposure.
+  check_spot_notional_cap: true
+
+spot_controls:
+  # The three compensating controls for having no broker-side stop.
+  size_multiplier: 0.5
+  notional_max_pct: 0.08
+  require_synthetic_stop_record: true
+  require_watchdog_heartbeat_sec: 30
+  # If the watchdog cannot be confirmed alive, spot is not merely gated: any existing
+  # untracked spot position is flattened (H14).
+  flatten_untracked_positions: true
+
+session:
+  require_liquid_hours: false          # 24/7 is the point
+  allow_limit_outside_liquid: true
+  # Weekend crypto is thinner and gappier. Reduce, do not forbid.
+  weekend_size_multiplier: 0.5

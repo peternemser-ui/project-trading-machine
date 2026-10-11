@@ -1,0 +1,79 @@
+# Gate panel — futures (CME/COMEX/NYMEX micros, Coinbase nano)
+# Evaluated DETERMINISTICALLY IN CODE before any reasoning. A fired gate produces no order and a
+# logged row naming the gate — never a silent skip (hard rule H6).
+
+asset_class: futures
+
+# Hard stops short-circuit at triage. No further evaluation happens.
+hard_stops:
+  - instrument_not_in_registry
+  - instrument_status_not_active
+  - spec_not_verified              # reqContractDetails snapshot missing or mismatched
+  - venue_halted
+  - account_type_not_permitted
+  - position_limit_breach
+  - restricted_list
+
+mandate:
+  # The source system's first rule: do not work items outside your area. Hard gate.
+  allowed_sec_types: [FUT]
+  allowed_clusters: [equity_index, metals, energy, fx, crypto]
+  require_registry_entry: true
+  require_spec_verified: true
+
+liquidity:
+  max_spread_ticks: 2             # reject if quoted spread exceeds this
+  min_depth_contracts: 10         # top-of-book size at the intended side
+  max_size_pct_of_adv: 0.005      # intended size vs average daily volume
+  edge_to_cost_floor: 2.0         # hard rule H15
+
+event_blackout:
+  # Minutes before/after. A blackout fires the gate; it does not merely warn.
+  equity_index:
+    - {event: FOMC_statement, before: 120, after: 60}
+    - {event: CPI, before: 60, after: 30}
+    - {event: NFP, before: 60, after: 30}
+    - {event: index_rebalance, before: 1440, after: 60}
+  energy:
+    - {event: EIA_petroleum_status, before: 30, after: 30}
+    - {event: OPEC_meeting, before: 720, after: 720}
+  metals:
+    - {event: FOMC_statement, before: 120, after: 60}
+    - {event: CPI, before: 60, after: 30}
+  crypto:
+    - {event: FOMC_statement, before: 60, after: 60}
+  all:
+    - {event: roll_window, before: 4320, after: 0}    # 3 days before expiry
+    - {event: thin_holiday_session, before: 0, after: 0}
+    - {event: daily_maintenance_halt, before: 15, after: 15}
+
+data_integrity:
+  max_quote_age_sec: 10
+  max_bar_gap_multiple: 3.0       # a bar gap > 3x the expected interval fires the gate
+  require_monotonic_timestamps: true
+  require_no_duplicate_bars: true
+  # Hard rule H7: two vendors disagreeing on the same series is a no-trade, not a tiebreak.
+  cross_vendor_check: true
+  cross_vendor_max_bps: 5.0
+  min_bars_for_features: 250      # insufficient history is a gate, not a shortened lookback
+
+risk_budget:
+  # All read from config/risk.yml at evaluation time. Listed here so the gate panel is
+  # self-documenting; the numbers live in one place only.
+  check_deployment_cap: true
+  check_open_heat: true
+  check_cluster_heat: true
+  check_max_positions: true
+  check_max_positions_per_cluster: true
+  check_margin_headroom: true
+  margin_headroom_multiple: 2.0   # require 2x the initial margin free
+  check_daily_loss_limit: true
+  check_weekly_loss_limit: true
+  check_monthly_loss_limit: true
+  check_consecutive_losses: true
+  check_order_rate_limits: true
+
+session:
+  require_liquid_hours: true      # market orders outside liquid hours are blocked
+  allow_limit_outside_liquid: true
+  min_minutes_to_session_close: 15

@@ -1,0 +1,70 @@
+# Gate panel — FX (micro FX futures M6E/M6A; IDEALPRO deliberately excluded at this account size)
+# Deterministic, pre-reasoning. A fired gate logs a row naming the gate (H6).
+
+asset_class: fx
+
+hard_stops:
+  - instrument_not_in_registry
+  - instrument_status_not_active
+  - spec_not_verified
+  - venue_halted
+  - account_type_not_permitted
+
+mandate:
+  allowed_sec_types: [FUT]
+  allowed_clusters: [fx]
+  require_registry_entry: true
+  require_spec_verified: true
+  # IDEALPRO cash FX is excluded: minimum order sizes are awkward under USD 25k and it
+  # complicates the risk model for no benefit. Revisit above USD 100k.
+  exclude_exchanges: [IDEALPRO]
+
+liquidity:
+  max_spread_ticks: 2
+  min_depth_contracts: 20
+  max_size_pct_of_adv: 0.005
+  edge_to_cost_floor: 2.0
+
+event_blackout:
+  fx:
+    - {event: FOMC_statement, before: 120, after: 60}
+    - {event: ECB_statement, before: 120, after: 60}
+    - {event: RBA_statement, before: 60, after: 60}
+    - {event: CPI, before: 60, after: 30}
+    - {event: NFP, before: 60, after: 30}
+  all:
+    - {event: roll_window, before: 4320, after: 0}
+    - {event: thin_holiday_session, before: 0, after: 0}
+    # Friday close into Sunday open: weekend gap risk with no ability to manage.
+    - {event: weekend_approach, before: 60, after: 0}
+
+data_integrity:
+  max_quote_age_sec: 10
+  max_bar_gap_multiple: 3.0
+  require_monotonic_timestamps: true
+  require_no_duplicate_bars: true
+  cross_vendor_check: true
+  cross_vendor_max_bps: 3.0
+  min_bars_for_features: 250
+
+risk_budget:
+  check_deployment_cap: true
+  check_open_heat: true
+  check_cluster_heat: true
+  check_max_positions: true
+  check_max_positions_per_cluster: true
+  check_margin_headroom: true
+  margin_headroom_multiple: 2.0
+  check_daily_loss_limit: true
+  check_weekly_loss_limit: true
+  check_monthly_loss_limit: true
+  check_consecutive_losses: true
+  check_order_rate_limits: true
+
+session:
+  require_liquid_hours: false     # FX futures are liquid across most of the 24/5 window
+  allow_limit_outside_liquid: true
+  min_minutes_to_session_close: 30
+  # Thin-liquidity window: the NY/Asia handover. Spreads widen, stops get run.
+  avoid_windows:
+    - {start_et: "16:45", end_et: "18:15", reason: fx_rollover_thin_liquidity}

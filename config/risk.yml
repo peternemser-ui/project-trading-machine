@@ -1,0 +1,89 @@
+# Capital Envelope — PRE-REGISTERED 2026-10-11
+#
+# Changing any number here requires a dated entry in CLAUDE.md section 6 naming what it supersedes,
+# and increments the trial counter for every affected playbook (hard rule H12).
+#
+# Dollar figures in comments assume a USD 20,000 portfolio for readability only.
+# Nothing in the code reads the comments.
+
+capital:
+  # Fraction of portfolio the engine may NEVER touch. Cash / SGOV / T-bills.
+  reserve_pct: 0.75              # USD 15,000 untouchable
+
+  # Ceiling on (futures initial margin + crypto spot notional) combined.
+  # This is NOT the risk basis. It governs exposure, not loss. See risk_per_trade.
+  deployment_cap_pct: 0.25       # USD 5,000 deployable
+
+risk_per_trade:
+  # Fraction of TOTAL PORTFOLIO equity risked between entry and hard stop.
+  # Deliberately a different number from deployment_cap_pct, doing a different job.
+  base_pct: 0.0040               # USD 80 per trade
+  max_pct: 0.0060                # USD 120 hard ceiling, never exceeded
+  min_pct: 0.0010                # below this, sizing returns no_trade rather than a token position
+
+  # No sizing output may exceed this fraction of the full Kelly stake implied by the
+  # playbook's measured edge. Quarter-Kelly is the default because the edge estimate is
+  # itself uncertain, which before live fills exist it entirely is.
+  kelly_cap_fraction: 0.25
+
+portfolio:
+  open_heat_max_pct: 0.020       # USD 400 total risk across all open positions
+  cluster_heat_max_pct: 0.010    # USD 200 per correlation cluster
+  max_positions: 6
+  max_positions_per_cluster: 2
+  target_annual_vol: 0.10        # scale the book toward 10% annualised vol
+
+sizing:
+  atr_stop_multiple_default: 2.0
+  atr_lookback: 14
+  vol_lookback_days: 60
+  vol_estimator: ewma            # ewma | close_to_close
+  ewma_halflife_days: 20
+  round_direction: down          # NEVER up. Hard rule H4/H5.
+
+circuit_breakers:
+  # Each HALTS the engine to manual. Restart requires an explicit operator action
+  # and writes a logged row. There is no automatic resume.
+  daily_loss_pct: 0.010          # USD 200
+  weekly_loss_pct: 0.025         # USD 500
+  monthly_loss_pct: 0.050        # USD 1,000
+  consecutive_losses: 5
+  slippage_deviation_sigma: 2.0
+  data_staleness_sec: 120        # heartbeat miss -> flatten-or-alert
+  max_orders_per_hour: 20        # runaway-loop backstop
+  max_orders_per_day: 60
+
+crypto:
+  # Crypto spot cannot hold a broker-side stop (venue fact, CLAUDE.md section 4).
+  # These three controls are the compensation. See open conflict C2.
+  spot_notional_max_pct: 0.08    # USD 1,600 ceiling on synthetic-stop exposure
+  spot_size_multiplier: 0.5      # halve any spot position relative to computed size
+  spot_min_order_usd: 1500.0     # below this the USD 1.75 commission minimum dominates
+  prefer_futures: true           # route crypto to nano/CME futures whenever available
+
+costs:
+  # Modelled costs. Recalibrated against real fills from Phase 4 onward.
+  # Hard rule H15: edge must be >= 2x modelled round-trip cost.
+  edge_to_cost_floor: 2.0
+  slippage_ticks_default: 1.0
+  cost_stress_multipliers: [1.0, 2.0, 3.0]   # validation sweep; death at 2x means it does not exist
+
+validation:
+  # Mirrors CLAUDE.md section 2. Duplicated here so code reads one source.
+  # Corrected 2026-10-11 against a measured null distribution; see CLAUDE.md section 6.
+  # Null (pure noise, 100 variants x 2000 obs, 12 panels): DSR 0.33-0.62, PBO 0.41-0.65,
+  # OOS retention -14% to +8%. A genuine edge scored DSR 1.00, PBO 0.00, retention 100%.
+  dsr_threshold_promote: 0.95
+  dsr_threshold_demote: 0.70
+  pbo_threshold_promote: 0.20
+  pbo_threshold_demote: 0.35
+  oos_retention_promote: 0.50
+  brier_threshold_promote: 0.24
+  calibration_slope_promote: [0.80, 1.20]
+  calibration_slope_demote: [0.70, 1.30]
+  min_resolved_for_calibration: 10
+  min_backtest_years: 3.0
+  min_backtest_trades: 500
+  holdout_months: 18
+  revalidation_days: 90
+  revalidation_decisions: 50

@@ -1,0 +1,52 @@
+[project]
+name = "trading-machine"
+version = "0.1.0"
+description = "Multi-asset near-24/7 systematic trading system with a deterministic alpha layer and a calibrated governance layer"
+requires-python = ">=3.12"
+
+# Phase 1 needs only the scientific stack, all of which is already installed on this machine.
+dependencies = [
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "pyarrow>=16",
+    "scipy>=1.13",
+    "scikit-learn>=1.5",
+    "PyYAML>=6.0",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    "openpyxl>=3.1",
+    "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+# Phase 4. ib_async is the maintained community successor to the archived ib_insync.
+exec = ["ib_async>=1.0"]
+dashboard = ["fastapi>=0.110", "uvicorn>=0.29"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q --strict-markers"
+markers = [
+    "golden: byte-identical determinism replay tests",
+    "negative: tests asserting a checker REFUSES something",
+    "chaos: process-kill and disconnect resilience tests",
+    "ibkr: requires a live IB Gateway connection (skipped by default)",
+    "slow: validation sweeps measured in minutes",
+]
+filterwarnings = ["error::DeprecationWarning:tm.*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["E501"]

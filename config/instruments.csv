@@ -1,0 +1,15 @@
+symbol,sec_type,exchange,currency,cluster,description,multiplier,tick_size,tick_value,typical_spread_ticks,commission_per_side_usd,indicative_price_usd,contract_month_rule,session,venue_hours,margin_indicative_usd,min_order,prefer,status,spec_verified,notes
+MES,FUT,CME,USD,equity_index,Micro E-mini S&P 500,5,0.25,1.25,1.0,0.37,6700.0,quarterly_HMUZ,near_24_5,Sun1800ET-Fri1700ET_daily60mhalt,1800,1,yes,active,no,Phase 1 core. PDT-exempt.
+MNQ,FUT,CME,USD,equity_index,Micro E-mini Nasdaq-100,2,0.25,0.50,1.0,0.37,24000.0,quarterly_HMUZ,near_24_5,Sun1800ET-Fri1700ET_daily60mhalt,2600,1,yes,active,no,Phase 1 core. Higher vol than MES.
+M2K,FUT,CME,USD,equity_index,Micro E-mini Russell 2000,5,0.10,0.50,1.5,0.37,2400.0,quarterly_HMUZ,near_24_5,Sun1800ET-Fri1700ET_daily60mhalt,900,1,no,active,no,Thinner than MES/MNQ. Watch spread gate.
+MGC,FUT,COMEX,USD,metals,Micro Gold 10 troy oz,10,0.10,1.00,1.0,0.37,4000.0,monthly_GJMQVZ,near_24_5,Sun1800ET-Fri1700ET_daily60mhalt,900,1,yes,active,no,Phase 1 core.
+SIL,FUT,COMEX,USD,metals,Micro Silver 1000 troy oz,1000,0.005,5.00,2.0,0.37,48.0,monthly_HKNUZ,near_24_5,Sun1800ET-Fri1700ET_daily60mhalt,1400,1,no,active,no,Tick value 5 USD is large relative to risk budget. Size care.
+MCL,FUT,NYMEX,USD,energy,Micro WTI Crude 100 barrels,100,0.01,1.00,1.0,0.37,62.0,monthly,near_24_5,Sun1800ET-Fri1700ET_daily60mhalt,900,1,yes,active,no,Roll window gate matters. Event blackout on OPEC/EIA.
+M6E,FUT,CME,USD,fx,Micro EUR/USD 12500 EUR,12500,0.0001,1.25,1.0,0.26,1.16,quarterly_HMUZ,fx_24_5,Sun1700ET-Fri1600ET,250,1,yes,active,no,Preferred over IDEALPRO at this account size.
+M6A,FUT,CME,USD,fx,Micro AUD/USD 10000 AUD,10000,0.0001,1.00,1.5,0.26,0.66,quarterly_HMUZ,fx_24_5,Sun1700ET-Fri1600ET,200,1,no,active,no,Thinner. Spread gate critical.
+MBT,FUT,CME,USD,crypto,Micro Bitcoin 0.1 BTC,0.1,5.00,0.50,2.0,0.52,110000.0,monthly,near_24_5,Sun1800ET-Fri1700ET_daily60mhalt,1300,1,yes,active,no,Native stops. Preferred crypto route during Globex hours.
+MET,FUT,CME,USD,crypto,Micro Ether 0.1 ETH,0.1,0.50,0.05,2.0,0.37,3900.0,monthly,near_24_5,Sun1800ET-Fri1700ET_daily60mhalt,500,1,no,active,no,Native stops.
+BTI,FUT,CFE,USD,crypto,Coinbase Derivatives nano Bitcoin,0.01,1.00,0.01,2.0,0.45,110000.0,monthly,true_24_7,24-7_except_Fri1700-1800ET,300,1,yes,pending,no,ONLY genuinely 24/7 instrument with native stops. Multiplier/tick/exchange code UNVERIFIED - must confirm via reqContractDetails before any use.
+ETI,FUT,CFE,USD,crypto,Coinbase Derivatives nano Ether,0.1,0.10,0.01,2.0,0.45,3900.0,monthly,true_24_7,24-7_except_Fri1700-1800ET,200,1,no,pending,no,Multiplier/tick/exchange code UNVERIFIED - must confirm via reqContractDetails before any use.
+BTC,CRYPTO,PAXOS,USD,crypto,Bitcoin spot,1,0.01,0.01,2.0,0.0,110000.0,none,true_24_7,24-7,0,1500,no,capped,no,NO BROKER STOP. Watchdog synthetic stop only. 0.5x size. 8pct notional cap. Min order 1500 USD.
+ETH,CRYPTO,PAXOS,USD,crypto,Ether spot,1,0.01,0.01,2.0,0.0,3900.0,none,true_24_7,24-7,0,1500,no,capped,no,NO BROKER STOP. Watchdog synthetic stop only. 0.5x size. 8pct notional cap. Min order 1500 USD.
