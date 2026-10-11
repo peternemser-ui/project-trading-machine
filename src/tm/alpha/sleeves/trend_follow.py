@@ -8,7 +8,15 @@ rather than duplicating.
 
 from __future__ import annotations
 
-from tm.alpha.sleeves.base import Condition, Signal, Sleeve, Tier, check, spread_conditions
+from tm.alpha.sleeves.base import (
+    Condition,
+    FalsifierSpec,
+    Signal,
+    Sleeve,
+    Tier,
+    check,
+    spread_conditions,
+)
 from tm.features.features import FeatureSet
 from tm.instruments import Instrument
 
@@ -129,8 +137,23 @@ class TrendFollow(Sleeve):
             atr=atr,
             max_hold_minutes=self.max_hold_minutes,
             trail_rule=f"chandelier {self.trail_atr_multiple:g} x ATR(1d) from the extreme since entry, one way only",
-            falsifier_observable="trend_state",
-            falsifier_level=None,
+            trail_atr=self.trail_atr_multiple,
+            # A trend sleeve's trail IS its exit, so it is armed from entry -- and at 3.0xATR it
+            # sits outside the 2.5xATR hard stop, so it only ever tightens. That is the opposite
+            # of S2, where the trail is a profit-protection device that must not arm early.
+            trail_activate_r=0.0,
+            falsifier=FalsifierSpec(
+                observable="efficiency_ratio", op="<=", level=0.25,
+                horizon_minutes=self.max_hold_minutes,
+                secondary_observable="ema_spread_atr", secondary_op="abs<=", secondary_level=0.40,
+                description=(
+                    "the path lost efficiency AND the trend separation collapsed, which "
+                    "together say the adjustment has stopped. A drawdown inside an intact "
+                    "trend is not a refutation -- it is what a 35-45% win rate looks like."
+                ),
+            ),
+            falsifier_observable="efficiency_ratio",
+            falsifier_level=0.25,
             falsifier_rule=(
                 "wrong if trend_state on the 1d frame leaves up/down and efficiency_ratio drops "
                 "below 0.25 within 15 days -- the adjustment has stopped"

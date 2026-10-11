@@ -45,18 +45,28 @@ def project_root() -> Path:
     )
 
 
+_LEDGER_ROOT_CACHE: dict[str, Path] = {}
+
+
 def ledger_root() -> Path:
     """Where mutable output goes: ledger CSVs, state, reports.
 
     Defaults to the project root. Overridden by ``TM_LEDGER_ROOT`` so that tests cannot write
     into the production track record.
+
+    The directory is created once per distinct value rather than on every call. The first
+    version ran ``mkdir`` on each access, which a simulation loop calls thousands of times.
     """
     override = os.environ.get(LEDGER_ROOT_ENV)
-    if override:
-        p = Path(override)
-        p.mkdir(parents=True, exist_ok=True)
-        return p
-    return project_root()
+    if not override:
+        return project_root()
+    cached = _LEDGER_ROOT_CACHE.get(override)
+    if cached is not None:
+        return cached
+    p = Path(override)
+    p.mkdir(parents=True, exist_ok=True)
+    _LEDGER_ROOT_CACHE[override] = p
+    return p
 
 
 @contextmanager

@@ -18,6 +18,37 @@ from tm import instruments as I
 from tm.config import ledger_root, project_root, risk_config
 
 # ---------------------------------------------------------------------------
+# Live run status
+# ---------------------------------------------------------------------------
+
+
+def run_payload() -> dict[str, Any]:
+    """The engine's live state, written to state/run.json each bar.
+
+    Returns ``{"present": False}`` when no run has ever been started in this ledger, which the
+    dashboard renders as an invitation rather than an error.
+    """
+    import json
+
+    p = ledger_root() / "state" / "run.json"
+    if not p.exists():
+        return {
+            "present": False,
+            "hint": (
+                "No run has been started in this ledger. "
+                "python tools/simulate.py --ledger <dir> --bars 1500"
+            ),
+        }
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as e:
+        return {"present": False, "hint": f"run.json is unreadable: {e}"}
+    d["present"] = True
+    d["path"] = str(p)
+    return d
+
+
+# ---------------------------------------------------------------------------
 # Playbooks
 # ---------------------------------------------------------------------------
 

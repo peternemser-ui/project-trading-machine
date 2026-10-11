@@ -8,7 +8,15 @@ playbook is a knife-catcher rather than a liquidity provider.
 
 from __future__ import annotations
 
-from tm.alpha.sleeves.base import Condition, Signal, Sleeve, Tier, check, spread_conditions
+from tm.alpha.sleeves.base import (
+    Condition,
+    FalsifierSpec,
+    Signal,
+    Sleeve,
+    Tier,
+    check,
+    spread_conditions,
+)
 from tm.features.features import FeatureSet
 from tm.instruments import Instrument
 
@@ -153,6 +161,21 @@ class RangeFade(Sleeve):
             atr=atr,
             max_hold_minutes=self.max_hold_minutes,
             trail_rule="none until +1R, then 1.0 x ATR",
+            trail_atr=1.0,
+            # Activates only past +1R, per the playbook's section 5. Arming it at entry puts a
+            # 1.0xATR trail inside a 2.0xATR hard stop, which exits on noise.
+            trail_activate_r=1.0,
+            falsifier=FalsifierSpec(
+                observable="dev_atr", op="abs>=", level=2.5,
+                horizon_minutes=self.max_hold_minutes,
+                secondary_observable="vol_pct_rank", secondary_op=">=", secondary_level=0.90,
+                description=(
+                    "the deviation extended further AND volatility expanded, which together "
+                    "say the move was informational rather than inventory-driven. Either alone "
+                    "is not a refutation: extension in calm conditions is simply a losing "
+                    "trade with a correct thesis."
+                ),
+            ),
             falsifier_observable="dev_atr",
             falsifier_level=falsifier_level,
             falsifier_rule=(

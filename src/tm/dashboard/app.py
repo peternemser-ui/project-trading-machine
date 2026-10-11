@@ -459,6 +459,14 @@ def write_state_snapshot(path: Path) -> Path:
 # ---------------------------------------------------------------------------
 
 
+@app.get("/api/run")
+async def run_status(request: Request) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    return JSONResponse(views.run_payload())
+
+
 @app.get("/api/playbooks")
 async def playbooks(request: Request) -> JSONResponse:
     _authorise(request)

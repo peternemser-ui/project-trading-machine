@@ -73,19 +73,32 @@ def ensure_all() -> list[Path]:
     return [ensure_exists(name) for name in LEDGER_FILES]
 
 
-def verify_header(filename: str) -> None:
+#: Files whose header has already been verified in this process, keyed by resolved path.
+#:
+#: The header is checked on first touch and on every read, not on every append. Re-reading the
+#: header before each row cost 1.37s of a 2.1s simulation run -- 65% of the time -- because it
+#: reopens the file thousands of times. The schema cannot change mid-process unless something
+#: external rewrites the file, and that is a larger problem than this guard addresses.
+_VERIFIED: set[str] = set()
+
+
+def verify_header(filename: str, *, force: bool = False) -> None:
     """Fail loudly if an existing file's header has drifted from the frozen schema.
 
     A silently-reordered column is worse than a missing file: every historical row becomes
     subtly wrong and nothing errors.
     """
     path = ledger_path(filename)
+    key = str(path)
+    if not force and key in _VERIFIED:
+        return
     if not path.exists():
         return
     expected = list(LEDGER_FILES[filename])
     with path.open(newline="", encoding="utf-8") as fh:
         header = next(csv.reader(fh), [])
     if header == expected:
+        _VERIFIED.add(key)
         return
     if header == expected[: len(header)]:
         raise ValueError(
@@ -149,7 +162,9 @@ def read_rows(filename: str) -> list[dict[str, str]]:
     path = ledger_path(filename)
     if not path.exists():
         return []
-    verify_header(filename)
+    # Forced: reads are rare, and a caller about to interpret historical rows deserves the
+    # guarantee more than the append path needs the speed.
+    verify_header(filename, force=True)
     with path.open(newline="", encoding="utf-8") as fh:
         return list(csv.DictReader(fh))
 
@@ -206,6 +221,75 @@ def fill_comments(decision_id: str, updates: Mapping[str, Any]) -> None:
     if illegal:
         raise KeyError(f"fill_comments may only write operator-owned columns; refused {sorted(illegal)}")
     _rewrite("decisions.csv", decision_id, updates, allow_overwrite=True)
+
+
+def fill_labels_bulk(
+    updates_by_id: Mapping[str, Mapping[str, Any]],
+    *,
+    allow_overwrite: bool = False,
+) -> int:
+    """Fill labels for many decisions in ONE file rewrite.
+
+    ``fill_labels`` rewrites the whole CSV per call, which is correct and atomic for a single
+    adjudication but O(N^2) when a simulation shadow-tracks thousands of no-trades at once: at
+    6,000 decisions that is roughly 18 million row writes and it dominated the entire run.
+
+    Same restrictions as ``fill_labels``: only adjudicable label columns, and by default no
+    silent overwrite of a label that is already populated. Returns the number of rows changed.
+    """
+    for did, upd in updates_by_id.items():
+        illegal = set(upd) - _ADJUDICABLE_COLUMNS
+        if illegal:
+            raise KeyError(
+                f"fill_labels_bulk may only write adjudicable label columns; "
+                f"refused {sorted(illegal)} for {did}"
+            )
+
+    filename = "decisions.csv"
+    rows = read_rows(filename)
+    if not rows:
+        return 0
+
+    index: dict[str, dict[str, str]] = {}
+    for r in rows:
+        did = r.get("decision_id") or ""
+        if did:
+            index[did] = r
+
+    changed = 0
+    for did, upd in updates_by_id.items():
+        target = index.get(did)
+        if target is None:
+            continue
+        touched = False
+        for col, val in upd.items():
+            existing = (target.get(col) or "").strip()
+            if existing and not allow_overwrite:
+                continue
+            target[col] = _fmt(val)
+            touched = True
+        if touched:
+            changed += 1
+
+    if not changed:
+        return 0
+
+    columns = LEDGER_FILES[filename]
+    path = ledger_path(filename)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", newline="", encoding="utf-8") as fh:
+            w = csv.writer(fh, lineterminator="\n")
+            w.writerow(columns)
+            for r in rows:
+                w.writerow([r.get(c, "") for c in columns])
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+    return changed
 
 
 def _rewrite(filename: str, decision_id: str, updates: Mapping[str, Any], *, allow_overwrite: bool) -> None:

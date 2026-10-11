@@ -1049,6 +1049,7 @@ async function showView(name) {
   const v = window.TM.views;
   if (!v) return;
   try {
+    if (name === "measure" && v.initRun) { await v.initRun(); }
     if (name === "desk") { await v.initDesk(); viewsReady.desk = true; }
     if (name === "lab") { await v.initLab(); viewsReady.lab = true; }
     if (name === "admin") { await v.initAdmin(); viewsReady.admin = true; }

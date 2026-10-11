@@ -233,3 +233,22 @@ td.mono { font-variant-numeric: tabular-nums; }
 .prelist .pr .p-mark.no { color: var(--critical); }
 .prelist .pr .p-label { font-size: 0.8125rem; font-weight: 500; }
 .prelist .pr .p-detail { font-size: 0.75rem; color: var(--text-muted); line-height: 1.5; }
+
+/* ---------------------------------------------------------------- live run */
+
+.runbar { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.9rem; }
+.runbar .rb-track {
+  flex: 1; height: 6px; background: var(--grid); border-radius: 2px; overflow: hidden;
+}
+.runbar .rb-fill { height: 100%; background: var(--series-1); }
+.runbar .rb-pct {
+  font-size: 0.75rem; color: var(--text-secondary); font-variant-numeric: tabular-nums;
+  min-width: 3rem; text-align: right;
+}
+.runlive {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  font-size: 0.72rem; color: var(--text-secondary);
+}
+.runlive .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+.runlive.done .dot { background: var(--text-muted); }
+.runlive.halted .dot { background: var(--critical); }

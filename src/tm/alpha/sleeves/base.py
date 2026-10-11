@@ -216,6 +216,66 @@ def spread_conditions(
 
 
 @dataclass(frozen=True, slots=True)
+class FalsifierSpec:
+    """A pre-registered falsifier, structured so it can actually be adjudicated.
+
+    The first version carried the falsifier as prose plus a bare level, and the simulator had to
+    guess at it with an R-excursion proxy. That made the process label a disguised function of
+    price -- which collapses Module 8's two channels into one and destroys the only low-noise
+    signal the system has. A falsifier that cannot be evaluated against the feature set is not
+    a falsifier.
+
+    ``primary`` is the condition that refutes the thesis. ``secondary`` is an optional AND
+    condition: S2's falsifier requires BOTH that the deviation extended further AND that
+    volatility expanded, because the extension alone is just a losing trade whereas the pair
+    says the move was informational.
+    """
+
+    observable: str
+    op: str  # "abs>=" | ">=" | "<=" | ">" | "<"
+    level: float
+    horizon_minutes: int
+    secondary_observable: str = ""
+    secondary_op: str = ""
+    secondary_level: float = 0.0
+    description: str = ""
+
+    def evaluate(self, values: dict[str, float]) -> bool | None:
+        """Has the falsifier fired, given one bar's features? None if unmeasurable."""
+        primary = _apply(values.get(self.observable), self.op, self.level)
+        if primary is None:
+            return None
+        if not primary:
+            return False
+        if not self.secondary_observable:
+            return True
+        secondary = _apply(
+            values.get(self.secondary_observable), self.secondary_op, self.secondary_level
+        )
+        if secondary is None:
+            return None
+        return bool(secondary)
+
+    def describe(self) -> str:
+        base = f"{self.observable} {self.op} {self.level:g}"
+        if self.secondary_observable:
+            base += f" AND {self.secondary_observable} {self.secondary_op} {self.secondary_level:g}"
+        return f"wrong if {base} within {self.horizon_minutes / 60:.0f}h"
+
+
+def _apply(v: float | str | None, op: str, level: float) -> bool | None:
+    if v is None or isinstance(v, str):
+        return None
+    f = float(v)
+    if f != f:
+        return None
+    return {
+        "abs>=": abs(f) >= level, "abs<=": abs(f) <= level,
+        ">=": f >= level, "<=": f <= level, ">": f > level, "<": f < level,
+    }.get(op)
+
+
+@dataclass(frozen=True, slots=True)
 class Signal:
     """A sleeve's complete verdict, including every condition it evaluated.
 
@@ -236,6 +296,14 @@ class Signal:
     atr: float | None = None
     max_hold_minutes: int = 0
     trail_rule: str = ""
+    #: ATR multiple for the trail, and the R-multiple at which it ACTIVATES. Structured rather
+    #: than regex-parsed from the rule string: parsing "none until +1R, then 1.0 x ATR" found
+    #: the 1.0 and missed the activation threshold, so the trail armed at entry. A 1.0xATR trail
+    #: inside a 2.0xATR hard stop exits almost immediately, which turned 19 of 25 simulated
+    #: trades into premature trail stops and zero into target hits.
+    trail_atr: float | None = None
+    trail_activate_r: float = 0.0
+    falsifier: FalsifierSpec | None = None
     falsifier_observable: str = ""
     falsifier_level: float | None = None
     falsifier_rule: str = ""

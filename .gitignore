@@ -33,3 +33,9 @@ config/secrets.yml
 # Synthetic demo ledger. Regenerate with:
 #   TM_LEDGER_ROOT=./demo python tools/make_demo_data.py
 demo/
+
+# Scratch simulation ledgers. Regenerate with tools/simulate.py
+sim/
+sim[0-9]/
+simrt/
+profsim/

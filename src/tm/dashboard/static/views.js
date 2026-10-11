@@ -587,4 +587,137 @@ export async function initAdmin() {
   $("a-mandate").textContent = a.mandate.yaml;
 }
 
-window.TM.views = { initDesk, initLab, initAdmin };
+// ---------------------------------------------------------------- live run
+
+/* Renders the engine's run state. Polls while a run is in progress and stops once it finishes,
+ * so a completed run does not keep hitting the endpoint forever. */
+export async function initRun() {
+  const panel = $("run-panel");
+  let d;
+  try {
+    d = await getJSON("/api/run");
+  } catch (e) {
+    panel.hidden = true;
+    return;
+  }
+
+  if (!d.present) {
+    $("run-sub").textContent =
+      "No run has been started against this ledger. The simulator walks bars forward, manages " +
+      "what it opens, and writes the outcome labels back - which is what makes the calibration " +
+      "panel below fill in at all.";
+    $("run-body").replaceChildren(el("div", { class: "empty" }, d.hint || ""));
+    $("run-recent").replaceChildren();
+    return;
+  }
+
+  const b = d.broker || {};
+  const live = !d.finished && !d.halted;
+  $("run-sub").textContent =
+    `${d.playbook} on ${(d.symbols || []).join(", ")} - ${d.source}. Pacing ${d.speed}. ` +
+    `Every decision row is marked SIM.`;
+
+  const body = $("run-body");
+  body.replaceChildren();
+
+  const status = el("div", { class: "runlive" + (d.halted ? " halted" : live ? "" : " done") });
+  status.appendChild(el("span", { class: "dot" }));
+  status.appendChild(el("span", {},
+    d.halted ? `HALTED: ${d.halt_reason}` : live ? "running" : "finished"
+  ));
+  body.appendChild(status);
+
+  const g = el("div", { class: "kv-grid" });
+  g.style.marginTop = "0.8rem";
+  const rows = [
+    ["Bars processed", fmt.n(d.bars_processed), ""],
+    ["Decisions", fmt.n(d.decisions), ""],
+    ["Trades", `${fmt.n(d.trades)} of ${fmt.n(d.decisions)}`, ""],
+    ["Abstention rate", d.decisions ? fmt.pct((d.decisions - d.trades) / d.decisions, 1) : "—", ""],
+    ["Closed trades", fmt.n(b.closed_trades || 0), ""],
+    ["Open positions", fmt.n(b.open_positions || 0), ""],
+    ["Realised PnL", fmt.usd(b.realised_pnl || 0), (b.realised_pnl || 0) >= 0 ? "good" : "bad"],
+    ["Costs paid", fmt.usd(b.total_costs || 0), ""],
+    ["Cost share of activity", b.cost_pct_of_gross === undefined ? "—" : fmt.pct(b.cost_pct_of_gross, 1),
+      (b.cost_pct_of_gross || 0) > 0.3 ? "bad" : ""],
+    ["Expectancy", b.expectancy_r === undefined ? "—" : fmt.r(b.expectancy_r),
+      (b.expectancy_r || 0) >= 0 ? "good" : "bad"],
+    ["Win rate", b.win_rate === undefined ? "—" : fmt.pct(b.win_rate, 1), ""],
+    ["Falsifiers fired", `${fmt.n(b.falsifiers_fired || 0)} of ${fmt.n(b.closed_trades || 0)}`, ""],
+  ];
+  for (const [k, v, cls] of rows) {
+    const i = el("div", { class: "kvi" });
+    i.appendChild(el("div", { class: "k" }, k));
+    i.appendChild(el("div", { class: "v " + cls }, v));
+    g.appendChild(i);
+  }
+  body.appendChild(g);
+
+  if (b.exit_reasons && Object.keys(b.exit_reasons).length) {
+    const mount = el("div");
+    mount.style.marginTop = "1.2rem";
+    body.appendChild(mount);
+    barChartSimple(mount, Object.entries(b.exit_reasons)
+      .sort((x, y) => y[1] - x[1])
+      .map(([k, v]) => ({ label: k.replace(/_/g, " "), value: v })));
+    body.appendChild(el("p", { class: "cap" },
+      "How positions actually left. A stop or a gap through one is the left tail; a target is " +
+      "the thesis completing."));
+  }
+
+  const recent = (d.recent || []).slice().reverse();
+  const cols = [
+    { label: "When", render: (r) => fmt.ts(r.ts) },
+    { label: "Symbol", key: "symbol" },
+    { label: "Action", render: (r) => {
+      const s = el("span", { class: "tag" });
+      s.appendChild(el("span", { class: "dot dot-" + (r.action || "no_trade") }));
+      s.appendChild(el("span", {}, (r.action || "").replace(/_/g, " ")));
+      return s;
+    } },
+    { label: "Prob", num: true, render: (r) => (r.probability === null ? "—" : fmt.pct(r.probability, 0)) },
+    { label: "Stopped at", render: (r) => (r.stopped_at === null ? "reached the end" : `${r.stopped_at}. ${r.stage}`) },
+    { label: "Why", wrap: true, key: "headline" },
+  ];
+  $("run-recent").replaceChildren(window.TM.table(cols, recent, { empty: "Nothing decided yet." }));
+
+  if (live) setTimeout(initRun, 2000);
+}
+
+/* A minimal horizontal bar chart for the exit-reason mix. Same mark specs as the Measure view:
+ * one series in slot 1, 4px rounded data-end, value outside the bar so it never clips. */
+function barChartSimple(mount, items) {
+  mount.replaceChildren();
+  const SVG = "http://www.w3.org/2000/svg";
+  const W = 560, rowH = 24, labelW = 150;
+  const H = Math.max(40, items.length * rowH + 10);
+  const pw = W - labelW - 50;
+  const max = Math.max(1, ...items.map((d) => d.value));
+  const svgEl = document.createElementNS(SVG, "svg");
+  svgEl.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svgEl.setAttribute("role", "img");
+  items.forEach((d, i) => {
+    const cy = 8 + i * rowH + rowH / 2;
+    const w = Math.max(1, (d.value / max) * pw);
+    const r = Math.min(4, w / 2);
+    const lab = document.createElementNS(SVG, "text");
+    lab.setAttribute("x", labelW - 10); lab.setAttribute("y", cy + 4);
+    lab.setAttribute("text-anchor", "end"); lab.setAttribute("font-size", "11.5");
+    lab.setAttribute("fill", css("--text-secondary")); lab.textContent = d.label;
+    svgEl.appendChild(lab);
+    const bar = document.createElementNS(SVG, "path");
+    bar.setAttribute("d",
+      `M${labelW},${cy - 8} H${labelW + w - r} a${r},${r} 0 0 1 ${r},${r} V${cy + 8 - r} a${r},${r} 0 0 1 ${-r},${r} H${labelW} Z`);
+    bar.setAttribute("fill", css("--series-1"));
+    svgEl.appendChild(bar);
+    const val = document.createElementNS(SVG, "text");
+    val.setAttribute("x", labelW + w + 8); val.setAttribute("y", cy + 4);
+    val.setAttribute("font-size", "11.5"); val.setAttribute("fill", css("--text-primary"));
+    val.setAttribute("font-variant-numeric", "tabular-nums");
+    val.textContent = String(d.value);
+    svgEl.appendChild(val);
+  });
+  mount.appendChild(svgEl);
+}
+
+window.TM.views = { initDesk, initLab, initAdmin, initRun };

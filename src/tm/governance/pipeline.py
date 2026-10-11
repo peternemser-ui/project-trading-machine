@@ -232,13 +232,17 @@ def run(
     ))
 
     # --- 2. feature availability ----------------------------------------
+    # The signal is computed ONCE and reused by stage 3. The first version called
+    # sleeve.evaluate here purely to learn which features the playbook reads, then called it
+    # again at stage 3 -- doubling the cost of the most expensive step in the loop.
+    signal = sleeve.evaluate(instrument, context, setup, trigger)
     missing = {
         "context": unknown_features(context),
         "setup": unknown_features(setup),
         "trigger": unknown_features(trigger),
     }
     # Only features the playbook actually reads matter; the rest can be NaN harmlessly.
-    needed = {c.feature_id for c in sleeve.evaluate(instrument, context, setup, trigger).conditions}
+    needed = {c.feature_id for c in signal.conditions}
     blocking_missing = sorted(
         f"{tier}.{f}" for tier, fs in missing.items() for f in fs if f in needed
     )
@@ -266,7 +270,7 @@ def run(
     ))
 
     # --- 3. signal -------------------------------------------------------
-    signal = sleeve.evaluate(instrument, context, setup, trigger)
+    # Already computed above; stage 2 needed it to know which features the playbook reads.
     # Computed here, not at stage 7. A gate-blocked or no-trade decision still needs a stated
     # probability or it cannot enter the calibration ledger -- which would silently break the
     # counterfactual channel and make over-abstention invisible again (pitfall P-025).
@@ -502,20 +506,51 @@ def _contract_month(instrument: Instrument, now: datetime) -> str:
 
 
 def _probability_from_signal(signal: Signal) -> float:
-    """A computed probability for a FAST-tier systematic ticket.
+    """A computed prior for a FAST-tier systematic ticket.
 
-    Deliberately crude and deliberately **not** calibrated: it is the fraction of conditions
-    that passed, mapped into a narrow band around a coin flip. It must not pretend to precision
-    the system has not yet earned.
+    **This is a prior, not a calibrated probability, and it is designed to be wrong in a
+    measurable way.** Its only job is to carry enough spread that the reliability curve can be
+    read; the honest number arrives from the calibration ledger once a playbook has resolved
+    decisions, and the curve is precisely what will show this prior is miscalibrated.
 
-    The honest version of this number arrives from the calibration ledger: once a playbook has
-    resolved decisions, its base rate by condition-strength replaces this placeholder. Until
-    then the reliability curve is what tells you this number means nothing, which is exactly
-    what it is for.
+    Based on *margin*, not on a pass count. The first version returned 0.45 + 0.20 x
+    fraction-passed, which for fired signals is always 0.65 and across all signals spans about
+    0.02 of standard deviation -- below the floor a calibration slope needs, so the slope came
+    back "not estimable" and the whole reliability panel was unreadable. Margin spreads the
+    distribution because a condition that cleared its threshold by 3x is genuinely different
+    evidence from one that scraped past it.
     """
-    n = len(signal.conditions) or 1
-    frac = sum(1 for c in signal.conditions if c.passed) / n
-    return round(0.45 + 0.20 * frac, 4)
+    numeric = [
+        c for c in signal.conditions
+        if c.observed is not None and not isinstance(c.observed, str)
+    ]
+    if not numeric:
+        return 0.50
+
+    # Mean normalised margin across conditions, in [-1, 1]. Positive means comfortably clear.
+    margins: list[float] = []
+    for c in numeric:
+        try:
+            thr = float(c.threshold)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            continue
+        obs = abs(float(c.observed)) if c.op.startswith("abs") else float(c.observed)
+        scale = max(abs(thr), 1e-6)
+        if c.op in ("<=", "<", "abs<="):
+            m = (thr - obs) / scale
+        else:
+            m = (obs - thr) / scale
+        margins.append(max(-1.0, min(1.0, m)))
+
+    if not margins:
+        return 0.50
+    mean_margin = sum(margins) / len(margins)
+    frac_passed = sum(1 for c in signal.conditions if c.passed) / len(signal.conditions)
+
+    # Centre on the fraction passed, then shift by margin. The band is deliberately wide
+    # (0.08-0.92) so the reliability curve has something to resolve against.
+    p = 0.50 + 0.34 * (frac_passed - 0.5) * 2.0 * 0.5 + 0.22 * mean_margin
+    return round(max(0.08, min(0.92, p)), 4)
 
 
 def _build_row(
