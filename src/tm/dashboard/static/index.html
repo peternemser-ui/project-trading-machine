@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Trading Machine</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-palette="#2a78d6,#eb6834,#1baf7a">
+
+<div id="demo-banner" class="banner" hidden>
+  <strong>Synthetic demo data.</strong>
+  <span id="demo-detail"></span>
+  Nothing on this page is a backtest result or evidence of anything.
+</div>
+
+<header class="topbar">
+  <div class="topbar-id">
+    <span class="mark" aria-hidden="true"></span>
+    <h1>Trading machine</h1>
+    <span class="scope">local only &middot; <span id="ledger-root">&mdash;</span></span>
+  </div>
+  <div class="topbar-actions">
+    <span id="stamp" class="stamp">&mdash;</span>
+    <button id="theme" type="button" class="btn-quiet" aria-label="Switch theme">Theme</button>
+    <button id="refresh" type="button" class="btn">Refresh</button>
+  </div>
+</header>
+
+<div class="shell">
+
+  <!-- ===================== annunciator rail ===================== -->
+  <aside class="rail" aria-labelledby="rail-h">
+    <h2 id="rail-h" class="rail-title">System state</h2>
+    <p class="rail-note">Each of these is either right or it is not. Nothing here needs interpreting.</p>
+    <ul id="annunciators" class="annun"></ul>
+
+    <h2 class="rail-title">Capital envelope</h2>
+    <p class="rail-note">Two separate numbers. One governs loss, one governs exposure.</p>
+    <div id="capital" class="capital"></div>
+  </aside>
+
+  <!-- ===================== evidence column ===================== -->
+  <main class="main">
+
+    <!-- hero: calibration -->
+    <section class="panel hero" aria-labelledby="hero-h">
+      <div class="hero-head">
+        <h2 id="hero-h" class="hero-q">Does your 0.70 mean 70%?</h2>
+        <p id="hero-sub" class="hero-sub">
+          The primary scoring channel. Realised profit is a delayed, noisy and misleading
+          per-decision label, so it is not the headline here.
+        </p>
+      </div>
+      <div id="hero-empty" class="empty" hidden></div>
+      <div id="hero-body" class="hero-body" hidden>
+        <figure class="chart-fig">
+          <div id="reliability" class="chart" role="img"></div>
+          <figcaption id="reliability-cap" class="cap"></figcaption>
+        </figure>
+        <div class="readout" id="cal-readout"></div>
+      </div>
+      <details class="table-toggle">
+        <summary>Probability bands as a table</summary>
+        <div id="cal-table" class="table-wrap"></div>
+      </details>
+    </section>
+
+    <!-- miss direction -->
+    <section class="panel" aria-labelledby="miss-h">
+      <h2 id="miss-h">Which way do the errors go?</h2>
+      <p class="sub">
+        Tracked as two separate columns and never netted. Taking a bad trade and skipping a good
+        one are different failures with different fixes, and only one of them shows up in the P&amp;L.
+      </p>
+      <figure class="chart-fig">
+        <div id="missdir" class="chart" role="img"></div>
+        <figcaption id="missdir-cap" class="cap"></figcaption>
+      </figure>
+      <p id="miss-reading" class="reading"></p>
+    </section>
+
+    <!-- gate wall -->
+    <section class="panel" aria-labelledby="gate-h">
+      <h2 id="gate-h">What the system refused</h2>
+      <p class="sub">
+        Gate-firing frequency is itself data. A gate that fires constantly means the universe or
+        the mandate is wrong, not that the gate is too strict.
+      </p>
+      <figure class="chart-fig">
+        <div id="gatewall" class="chart" role="img"></div>
+        <figcaption class="cap">Count of decisions each gate blocked. Hard stops short-circuit at triage.</figcaption>
+      </figure>
+      <div class="split">
+        <div>
+          <h3>Ruling mix</h3>
+          <div id="rulings" class="keyval"></div>
+        </div>
+        <div>
+          <h3>Action mix</h3>
+          <div id="actions" class="keyval"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- decisions -->
+    <section class="panel" aria-labelledby="dec-h">
+      <h2 id="dec-h">Decisions</h2>
+      <p class="sub">
+        Every ruling, including every no-trade. Select a row to open its decision card.
+      </p>
+      <div class="filters" role="group" aria-label="Filter decisions">
+        <label>Action
+          <select id="f-action"><option value="">all</option></select>
+        </label>
+        <label>Playbook
+          <select id="f-playbook"><option value="">all</option></select>
+        </label>
+        <label>Symbol
+          <select id="f-symbol"><option value="">all</option></select>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="f-flagged"> Flagged only
+        </label>
+        <span id="f-count" class="f-count"></span>
+      </div>
+      <div id="decisions" class="table-wrap tall"></div>
+    </section>
+
+    <!-- outcomes, aggregated only -->
+    <section class="panel" aria-labelledby="out-h">
+      <h2 id="out-h">Realised outcome, in aggregate</h2>
+      <p class="sub">
+        Deliberately placed below calibration and never shown per decision. A good decision can
+        lose and a reckless one can win; grading single decisions by result teaches the wrong
+        lesson with the authority of money.
+      </p>
+      <div class="readout" id="out-readout"></div>
+      <div class="split">
+        <figure class="chart-fig">
+          <div id="equity" class="chart" role="img"></div>
+          <figcaption class="cap">Cumulative R across resolved trades, in sequence.</figcaption>
+        </figure>
+        <figure class="chart-fig">
+          <div id="rdist" class="chart" role="img"></div>
+          <figcaption class="cap">Distribution of realised R. Watch the left tail, not the hit rate.</figcaption>
+        </figure>
+      </div>
+      <p id="out-reading" class="reading"></p>
+    </section>
+
+    <!-- validation -->
+    <section class="panel" aria-labelledby="val-h">
+      <h2 id="val-h">Validation and search cost</h2>
+      <p class="sub">
+        Every parameter set ever evaluated is counted, including abandoned ones. That count raises
+        the Deflated Sharpe bar a playbook must clear, so looking harder provably costs more.
+      </p>
+      <div id="validation" class="table-wrap"></div>
+      <div id="holdout" class="holdout"></div>
+    </section>
+
+    <!-- chase -->
+    <section class="panel" aria-labelledby="chase-h">
+      <h2 id="chase-h">Owed a label</h2>
+      <p class="sub">
+        Decisions whose falsifier or counterfactual has not been adjudicated. Without this list
+        the ledger quietly stops being filled in and the track record becomes opinion again.
+      </p>
+      <div id="chase" class="table-wrap"></div>
+    </section>
+
+    <!-- universe -->
+    <section class="panel" aria-labelledby="uni-h">
+      <h2 id="uni-h">Universe</h2>
+      <p class="sub">
+        Session state now, and whether one position is even affordable at the current risk budget.
+        Only four instruments are genuinely open 24/7.
+      </p>
+      <div id="universe" class="table-wrap"></div>
+    </section>
+
+  </main>
+</div>
+
+<!-- decision card -->
+<div id="card-backdrop" class="backdrop" hidden></div>
+<aside id="card" class="card" hidden role="dialog" aria-modal="true" aria-labelledby="card-h">
+  <div class="card-head">
+    <h2 id="card-h">Decision card</h2>
+    <button id="card-close" type="button" class="btn-quiet" aria-label="Close">Close</button>
+  </div>
+  <div id="card-body" class="card-body"></div>
+</aside>
+
+<div id="tip" class="tip" hidden aria-hidden="true"></div>
+
+<script src="app.js" type="module"></script>
+</body>
+</html>

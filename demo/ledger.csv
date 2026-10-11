@@ -1,0 +1,1 @@
+fill_id,order_id,decision_id,ts_fill_utc,symbol,con_id,side,quantity,fill_price,commission,exchange_fees,realised_pnl,position_after,avg_cost_after,slippage_ticks,broker_exec_id,reconciled

@@ -1,0 +1,442 @@
+"""Operator dashboard. Module 11.
+
+**Access model.** Binds to ``127.0.0.1`` only and requires a token generated fresh at startup.
+Three independent checks, because this page shows position state, P&L and the full decision
+ledger:
+
+1. the socket is bound to loopback, so nothing on the LAN can reach it;
+2. every request's client address must be a loopback address;
+3. every request must carry the session token, as a cookie or a ``?t=`` parameter.
+
+No data leaves the machine. There is no outbound request anywhere in this module, and the page
+loads no external scripts, styles or fonts.
+
+**What it shows, and why in that order.** The usual trading dashboard leads with P&L. This one
+does not, because the doctrine says PnL is "a delayed, noisy and actively misleading
+per-decision label" and the primary scoring channel is the process label. So the hero is
+calibration — *does your 0.70 mean 70%?* — followed by the miss-direction split and the gate
+wall. Realised R appears lower down, aggregated only, as Module 8 requires.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+import secrets
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
+
+from tm import instruments as I
+from tm.config import capital_envelope, ledger_root, project_root, risk_config
+from tm.data import calendars as C
+from tm.ledger import score, store
+from tm.validate import holdout, trials
+
+STATIC = Path(__file__).resolve().parent / "static"
+TOKEN_COOKIE = "tm_session"
+
+#: Generated per process. Restarting the dashboard invalidates any old link.
+SESSION_TOKEN = secrets.token_urlsafe(32)
+
+app = FastAPI(title="Trading Machine", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+def _is_loopback(host: str | None) -> bool:
+    if not host:
+        return False
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return host == "localhost"
+
+
+def _authorise(request: Request) -> None:
+    """Loopback origin plus a valid token. Both, every request."""
+    if not _is_loopback(request.client.host if request.client else None):
+        raise HTTPException(status_code=403, detail="This dashboard serves localhost only.")
+    supplied = request.query_params.get("t") or request.cookies.get(TOKEN_COOKIE) or ""
+    if not secrets.compare_digest(supplied, SESSION_TOKEN):
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or stale session token. Use the URL printed by tools/dashboard.py.",
+        )
+
+
+@app.middleware("http")
+async def _privacy_headers(request: Request, call_next):
+    """Defence in depth: no caching, no referrer, no framing, no external loads."""
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self'; style-src 'self'; "
+        "img-src 'self' data:; connect-src 'self'; font-src 'self'; "
+        "object-src 'none'; base-uri 'none'; form-action 'none'"
+    )
+    return response
+
+
+@app.get("/")
+async def index(request: Request) -> Response:
+    _authorise(request)
+    resp = FileResponse(STATIC / "index.html", media_type="text/html")
+    resp.set_cookie(
+        TOKEN_COOKIE, SESSION_TOKEN, httponly=True, samesite="strict", secure=False, path="/"
+    )
+    resp.headers["Cache-Control"] = "no-store, max-age=0"
+    return resp
+
+
+@app.get("/app.js")
+async def appjs(request: Request) -> Response:
+    _authorise(request)
+    return FileResponse(STATIC / "app.js", media_type="application/javascript")
+
+
+@app.get("/style.css")
+async def stylecss(request: Request) -> Response:
+    _authorise(request)
+    return FileResponse(STATIC / "style.css", media_type="text/css")
+
+
+@app.get("/api/state")
+async def state(request: Request) -> JSONResponse:
+    _authorise(request)
+    return JSONResponse(build_state())
+
+
+@app.get("/api/decision/{decision_id}")
+async def decision(request: Request, decision_id: str) -> JSONResponse:
+    _authorise(request)
+    for r in store.read_rows("decisions.csv"):
+        if r.get("decision_id") == decision_id:
+            return JSONResponse(r)
+    raise HTTPException(status_code=404, detail="No such decision.")
+
+
+# ---------------------------------------------------------------------------
+# State assembly.
+# ---------------------------------------------------------------------------
+
+
+def build_state() -> dict[str, Any]:
+    rows = store.read_rows("decisions.csv")
+    env = capital_envelope()
+    cfg = risk_config()
+    equity = float(cfg["capital"]["reference_equity_usd"])
+
+    cal = score.calibration(rows)
+    miss = score.miss_direction(rows)
+    out = score.outcomes(rows)
+    gates = score.gate_wall(rows)
+    chase_items = score.chase(rows)
+
+    demo = any((r.get("code_version") or "") == "SYNTHETIC-DEMO" for r in rows)
+
+    return {
+        "generated_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "ledger_root": str(ledger_root()),
+        "project_root": str(project_root()),
+        "is_demo": demo,
+        "n_demo_rows": sum(1 for r in rows if (r.get("code_version") or "") == "SYNTHETIC-DEMO"),
+        "annunciators": _annunciators(rows, env, equity),
+        "capital": _capital(env, equity, rows),
+        "calibration": _calibration_payload(cal),
+        "miss_direction": {
+            "took_bad_trade": miss.took_bad_trade,
+            "skipped_good_trade": miss.skipped_good_trade,
+            "correct_trade": miss.correct_trade,
+            "correct_abstention": miss.correct_abstention,
+            "unresolved": miss.unresolved,
+            "entry_error_rate": miss.entry_error_rate,
+            "abstention_error_rate": miss.abstention_error_rate,
+            "reading": miss.reading(),
+        },
+        "outcomes": _outcomes_payload(out),
+        "gate_wall": [{"gate": g.gate, "count": g.count, "hard_stop": g.is_hard_stop} for g in gates],
+        "rulings": score.ruling_mix(rows),
+        "actions": score.action_mix(rows),
+        "abstention_rate": score.abstention_rate(rows),
+        "h1_blocks": score.load_bearing_assumption_blocks(rows),
+        "chase": [
+            {
+                "decision_id": c.decision_id, "symbol": c.symbol, "playbook": c.playbook,
+                "action": c.action, "kind": c.kind,
+                "observable": c.falsifier_observable,
+                "horizon": c.falsifier_horizon_utc,
+                "overdue_hours": c.overdue_hours,
+            }
+            for c in chase_items[:40]
+        ],
+        "n_chase": len(chase_items),
+        "decisions": _decision_table(rows),
+        "validation": _validation_payload(),
+        "universe": _universe(),
+        "thresholds": {
+            "dsr_promote": float(cfg["validation"]["dsr_threshold_promote"]),
+            "pbo_promote": float(cfg["validation"]["pbo_threshold_promote"]),
+            "brier_promote": float(cfg["validation"]["brier_threshold_promote"]),
+            "slope_promote": list(cfg["validation"]["calibration_slope_promote"]),
+            "min_resolved": int(cfg["validation"]["min_resolved_for_calibration"]),
+        },
+    }
+
+
+def _annunciators(rows: list[dict[str, str]], env, equity: float) -> list[dict[str, Any]]:
+    """Binary system-health states. Each is either OK or it is not.
+
+    Ordered by consequence, not alphabetically: the things that stop you trading come first.
+    """
+    reg = I.registry()
+    n_verified = sum(1 for i in reg.values() if i.spec_verified)
+    hold = holdout.reads()
+    voided = sorted({r.playbook for r in hold if r.status == "VOID"})
+
+    # Risk still at risk: trades with no process label yet, i.e. positions not resolved.
+    open_risk = sum(
+        float(r.get("risk_currency") or 0.0)
+        for r in rows
+        if (r.get("action") or "") == "trade" and not (r.get("process_label") or "").strip()
+    )
+    cb = risk_config()["circuit_breakers"]
+
+    items: list[dict[str, Any]] = [
+        {
+            "key": "spec_verified",
+            "label": "Contract specs",
+            "value": f"{n_verified} of {len(reg)} verified",
+            "status": "good" if n_verified == len(reg) else "critical",
+            "detail": (
+                "Every instrument spec is unverified, so nothing is tradeable. "
+                "Reconcile against IBKR reqContractDetails to clear this."
+                if n_verified == 0
+                else f"{len(reg) - n_verified} instrument(s) still unverified and hard-gated."
+            ),
+        },
+        {
+            "key": "watchdog",
+            "label": "Stop watchdog",
+            "value": "not running",
+            "status": "warning",
+            "detail": (
+                "Not yet built. Required before any crypto spot position: IBKR crypto cannot "
+                "hold a broker-side stop, so the watchdog is the only protection."
+            ),
+        },
+        {
+            "key": "breakers",
+            "label": "Circuit breakers",
+            "value": f"daily {float(cb['daily_loss_pct']):.1%} armed",
+            "status": "good",
+            "detail": "Daily, weekly and monthly loss limits plus slippage and staleness guards.",
+        },
+        {
+            "key": "holdout",
+            "label": "Holdout",
+            "value": "untouched" if not hold else f"{len(hold)} read(s)",
+            "status": "good" if not hold else ("critical" if voided else "warning"),
+            "detail": (
+                "No reads logged. This is the healthy state."
+                if not hold
+                else f"Voided for: {', '.join(voided)}" if voided
+                else "Read once per playbook is correct; a second read voids it."
+            ),
+        },
+        {
+            "key": "open_heat",
+            "label": "Open heat",
+            "value": f"{open_risk / equity:.2%} of {env.open_heat_max_pct:.1%}",
+            "status": "good" if open_risk / equity <= env.open_heat_max_pct else "critical",
+            "detail": "Total risk across open positions, against the portfolio heat cap.",
+        },
+        {
+            "key": "deployment",
+            "label": "Deployment",
+            "value": f"0% of {env.deployment_cap_pct:.0%}",
+            "status": "good",
+            "detail": (
+                f"{env.reserve_pct:.0%} of the portfolio is reserve the engine may never touch."
+            ),
+        },
+        {
+            "key": "live_orders",
+            "label": "Live orders",
+            "value": "none",
+            "status": "good",
+            "detail": "No broker connection exists. Phase 1 target is zero live orders.",
+        },
+    ]
+    return items
+
+
+def _capital(env, equity: float, rows: list[dict[str, str]]) -> dict[str, Any]:
+    cb = risk_config()["circuit_breakers"]
+    return {
+        "equity": equity,
+        "reserve_pct": env.reserve_pct,
+        "reserve": equity * env.reserve_pct,
+        "deployment_cap_pct": env.deployment_cap_pct,
+        "deployment_cap": equity * env.deployment_cap_pct,
+        "deployed": 0.0,
+        "risk_base_pct": env.risk_base_pct,
+        "risk_per_trade": equity * env.risk_base_pct,
+        "risk_max_pct": env.risk_max_pct,
+        "open_heat_cap": equity * env.open_heat_max_pct,
+        "cluster_heat_cap": equity * env.cluster_heat_max_pct,
+        "max_positions": env.max_positions,
+        "daily_loss_limit": equity * float(cb["daily_loss_pct"]),
+        "weekly_loss_limit": equity * float(cb["weekly_loss_pct"]),
+        "monthly_loss_limit": equity * float(cb["monthly_loss_pct"]),
+        "target_annual_vol": env.target_annual_vol,
+        "config_hash": env.config_hash,
+    }
+
+
+def _calibration_payload(cal: score.CalibrationReport) -> dict[str, Any]:
+    return {
+        "n_total": cal.n_total,
+        "n_resolved": cal.n_resolved,
+        "n_unresolved": cal.n_unresolved,
+        "sufficient": cal.sufficient,
+        "min_required": cal.min_required,
+        "brier": cal.brier,
+        "brier_reference": cal.brier_reference,
+        "skill_score": cal.skill_score,
+        "log_loss": cal.log_loss,
+        "base_rate": cal.base_rate,
+        "mean_probability": cal.mean_probability,
+        "slope": cal.calibration_slope,
+        "intercept": cal.calibration_intercept,
+        "verdict": cal.verdict,
+        "bins": [
+            {
+                "lo": b.lo, "hi": b.hi, "label": b.label, "n": b.n,
+                "predicted": b.mean_predicted, "observed": b.observed_rate, "gap": b.gap,
+            }
+            for b in cal.bins
+        ],
+    }
+
+
+def _outcomes_payload(o: score.OutcomeAggregate) -> dict[str, Any]:
+    return {
+        "n": o.n,
+        "total_r": o.total_r,
+        "expectancy_r": o.expectancy_r,
+        "median_r": o.median_r,
+        "win_rate": o.win_rate,
+        "avg_win_r": o.avg_win_r,
+        "avg_loss_r": o.avg_loss_r,
+        "profit_factor": o.profit_factor,
+        "max_drawdown_r": o.max_drawdown_r,
+        "best_r": o.best_r,
+        "worst_r": o.worst_r,
+        "equity_r": list(o.equity_r),
+        "slippage_mean_ticks": o.slippage_mean_ticks,
+        "reading": o.reading,
+    }
+
+
+def _decision_table(rows: list[dict[str, str]]) -> list[dict[str, Any]]:
+    """Most recent first, trimmed to what the table shows."""
+    keep = (
+        "decision_id", "ts_utc", "playbook", "sleeve", "tier", "symbol", "cluster",
+        "action", "s2_tradeability", "probability", "size", "entry_price", "stop_price",
+        "target_price", "risk_currency", "gates_fired", "process_label", "outcome_r",
+        "counterfactual_r", "undiscriminable", "load_bearing_convention",
+        "load_bearing_model_default", "operator_comment", "falsifier_observable",
+        "falsifier_horizon_utc", "mtf_aligned", "regime",
+    )
+    out = [{k: r.get(k, "") for k in keep} for r in rows]
+    out.sort(key=lambda r: r.get("ts_utc") or "", reverse=True)
+    return out[:400]
+
+
+def _validation_payload() -> dict[str, Any]:
+    pb_dir = project_root() / "playbooks"
+    specs = sorted(p.stem for p in pb_dir.glob("*.md")) if pb_dir.exists() else []
+    all_hist = trials.history()
+    per: list[dict[str, Any]] = []
+    seen = {r.get("playbook") for r in store.read_rows("trials.csv")}
+    for pb in sorted(x for x in seen if x):
+        h = trials.history(pb)
+        per.append(
+            {
+                "playbook": pb,
+                "n_trials": h.n_trials,
+                "n_distinct": h.n_distinct_params,
+                "sr_variance": h.sr_variance,
+                "outcomes": h.outcomes,
+                "has_spec": pb in specs,
+                "autonomy": "research",
+            }
+        )
+    return {
+        "playbook_specs": specs,
+        "n_trials_total": all_hist.n_trials,
+        "per_playbook": per,
+        "holdout_status": holdout.status_report(),
+        "holdout_reads": [
+            {"playbook": r.playbook, "ts": r.ts_utc, "reason": r.reason, "status": r.status}
+            for r in holdout.reads()
+        ],
+    }
+
+
+def _universe() -> list[dict[str, Any]]:
+    now = pd.Timestamp.now(tz="UTC")
+    env = capital_envelope()
+    equity = float(risk_config()["capital"]["reference_equity_usd"])
+    budget = equity * env.risk_base_pct
+
+    out: list[dict[str, Any]] = []
+    for sym, inst in I.registry().items():
+        try:
+            st = C.session_state(inst, now)
+            session_label, session_open = st.label, st.is_open
+        except C.CalendarRangeError:
+            session_label, session_open = "calendar_range_exceeded", False
+
+        # Indicative reachability at an hourly-ATR stop, matching the S2 sleeve.
+        atr = inst.indicative_price_usd * 0.0022
+        if inst.is_crypto_spot:
+            rpu = float("nan")
+            affordable = 0
+        else:
+            rpu = inst.risk_per_contract(
+                inst.indicative_price_usd, inst.indicative_price_usd - 2.0 * atr
+            )
+            affordable = int(budget // rpu) if rpu > 0 else 0
+
+        out.append(
+            {
+                "symbol": sym,
+                "cluster": inst.cluster,
+                "session": inst.session.value,
+                "session_label": session_label,
+                "session_open": session_open,
+                "always_open": inst.session.value == "true_24_7",
+                "native_stops": inst.has_native_stops,
+                "spec_verified": inst.spec_verified,
+                "status": inst.status.value,
+                "risk_per_unit": None if rpu != rpu else round(rpu, 2),
+                "affordable": affordable,
+                "cost_pct_notional": (
+                    None if inst.is_crypto_spot else round(inst.cost_pct_of_notional(), 6)
+                ),
+            }
+        )
+    return sorted(out, key=lambda r: (not r["session_open"], r["cluster"], r["symbol"]))
+
+
+def write_state_snapshot(path: Path) -> Path:
+    """Dump the state payload to JSON. Used by the offline snapshot mode."""
+    path.write_text(json.dumps(build_state(), indent=2, default=str), encoding="utf-8")
+    return path

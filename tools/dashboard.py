@@ -1,0 +1,85 @@
+"""Launch the operator dashboard. Localhost only, token-gated.
+
+    python tools/dashboard.py
+    python tools/dashboard.py --ledger ./demo        # view the synthetic demo dataset
+    python tools/dashboard.py --port 8899 --no-open
+
+Prints a URL containing a session token generated fresh for this process. Restarting invalidates
+any previous link. The server binds ``127.0.0.1`` and rejects any request whose client address is
+not a loopback address, so nothing else on the network can reach it, and no data leaves the
+machine.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import threading
+import webbrowser
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument("--port", type=int, default=8787)
+    ap.add_argument(
+        "--ledger",
+        type=str,
+        default=None,
+        help="directory holding the ledger CSVs (sets TM_LEDGER_ROOT)",
+    )
+    ap.add_argument("--no-open", action="store_true", help="do not open a browser")
+    ap.add_argument("--snapshot", type=str, default=None, help="write state JSON and exit")
+    a = ap.parse_args()
+
+    if a.ledger:
+        os.environ["TM_LEDGER_ROOT"] = str(Path(a.ledger).resolve())
+
+    import uvicorn
+
+    from tm.config import ledger_root
+    from tm.dashboard.app import SESSION_TOKEN, app, write_state_snapshot
+    from tm.ledger import store
+
+    if a.snapshot:
+        p = write_state_snapshot(Path(a.snapshot))
+        print(f"state written to {p}")
+        return 0
+
+    n = store.count_rows("decisions.csv")
+    url = f"http://127.0.0.1:{a.port}/?t={SESSION_TOKEN}"
+
+    print()
+    print("  Trading machine dashboard")
+    print(f"  ledger    {ledger_root()}")
+    print(f"  decisions {n}")
+    if n == 0:
+        print()
+        print("  The ledger is empty, so most panels will say so rather than render blank frames.")
+        print("  To see the dashboard working on synthetic data:")
+        print("      TM_LEDGER_ROOT=./demo python tools/make_demo_data.py")
+        print("      python tools/dashboard.py --ledger ./demo")
+    print()
+    print("  Open this URL. It contains a one-time session token for this process only:")
+    print()
+    print(f"      {url}")
+    print()
+    print("  Bound to 127.0.0.1. Nothing else on your network can reach it, and no data")
+    print("  leaves this machine. Ctrl+C to stop.")
+    print()
+
+    if not a.no_open:
+        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+
+    uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning", access_log=False)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

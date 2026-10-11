@@ -16,13 +16,21 @@ dated decision with what it supersedes. It is the authority; this file is orient
 ## Quick start
 
 ```bash
-# Nothing to install: numpy, pandas, pyarrow, scipy, sklearn, pyyaml, pydantic are already present.
+# Nothing to install: numpy, pandas, pyarrow, scipy, sklearn, pyyaml, pydantic,
+# fastapi, uvicorn and openpyxl are already present.
 # Python 3.14 (the plan said 3.12; see doctrine conflict C3).
 
-python -m pytest -q                              # 129 tests
+python -m pytest -q                              # 158 tests
 python tools/validate.py --self-test             # validate the validator
 python tools/universe_audit.py --by-sleeve       # what is reachable at your capital
 python -m tm.features.features --symbol MES --synthetic --asof last
+
+# Dashboard. Prints a localhost URL with a one-time session token.
+python tools/dashboard.py
+
+# To see it populated before any real decisions exist:
+TM_LEDGER_ROOT=./demo python tools/make_demo_data.py
+python tools/dashboard.py --ledger ./demo
 ```
 
 `PYTHONPATH=src` is needed for `python -m tm.*` (pytest reads it from `pyproject.toml`).
@@ -110,7 +118,9 @@ that is the decision where confirmation bias is most expensive.
 | Trial counter (multiplicity defence) | `src/tm/validate/trials.py` | complete |
 | Read-once holdout guard | `src/tm/validate/holdout.py` | complete |
 | Ledger: 5 CSVs, 89-column decision schema | `src/tm/ledger/` | schemas frozen |
-| Test suite | `tests/` | 129 passing |
+| Calibration scoring, 3 channels | `src/tm/ledger/score.py` | complete |
+| Operator dashboard, localhost + token | `src/tm/dashboard/` | complete |
+| Test suite | `tests/` | 158 passing |
 
 ## What is not built
 
@@ -126,8 +136,7 @@ Phase 2 onward, in dependency order:
 - **Sleeves** (`src/tm/alpha/sleeves/`) — S1 trend, S2 mean reversion, regime router.
 - **Governance** (`src/tm/governance/`) — decision form, assumption ledger, discrimination test.
 - **Watchdog** (`src/tm/watchdog/`) — synthetic stops for crypto spot, mutual deadman heartbeat.
-- **Calibration ledger scoring** — Brier, log-loss, reliability curve, miss-direction split.
-- **Journal export** (`journal.xlsx`) and the operator dashboard.
+- **Journal export** (`journal.xlsx`) — the round-trippable commented spreadsheet.
 
 ---
 
@@ -142,6 +151,50 @@ Phase 2 onward, in dependency order:
 
 Acceptance test 1 is the only one that cannot be completed without a broker connection, and it is
 deliberately the one that matters most: it is the check that the data layer is telling the truth.
+
+---
+
+## Dashboard
+
+`python tools/dashboard.py` serves the operator dashboard (Module 11) and prints a URL carrying a
+session token generated fresh for that process.
+
+**Access.** Three independent checks, because the page shows position state, P&L and the whole
+decision ledger: the socket binds `127.0.0.1` only; every request's client address must be a
+loopback address; every request must carry the token. No data leaves the machine — there is no
+outbound request in the module and the page loads no external script, style or font. A strict CSP,
+`no-store`, `no-referrer` and `X-Frame-Options: DENY` are set on every response.
+
+**It does not lead with P&L.** The doctrine says realised profit is a delayed, noisy and
+actively misleading per-decision label, so the hero is **calibration** — *does your 0.70 mean
+70%?* — followed by the miss-direction split and the gate wall. Realised R sits lower down,
+aggregated only, as Module 8 requires. Inverting the usual hierarchy is the point, not an
+oversight.
+
+| Panel | What it answers |
+|---|---|
+| Annunciator rail | Which binary system states are wrong right now |
+| Capital envelope | Reserve vs deployable, and the two risk numbers kept separate |
+| **Calibration (hero)** | Reliability curve, Brier, skill score, slope, band table |
+| Miss direction | Took a bad trade vs skipped a good one, never netted |
+| Gate wall | What the system refused, and how often |
+| Decisions | Every ruling including no-trades, filterable, with a full decision card |
+| Outcome, aggregate | Cumulative R, R distribution, expectancy beside the win rate |
+| Validation | Trial counts feeding the DSR bar, holdout status |
+| Owed a label | Unadjudicated falsifiers and counterfactuals |
+| Universe | Live session state and whether one position is even affordable |
+
+The decision card renders S1-S4, the assumption ledger with load-bearing CONVENTION and
+MODEL-DEFAULT tags reading as an instant visual no-trade, the discrimination result, the
+four-part exit, and the blind-verifier mismatch — each with the hard rule it triggers spelled out.
+
+Charts are hand-built SVG: no dependencies, no build step, no CDN. Colours come from a
+CVD-validated palette (checked with the data-viz validator in both light and dark modes), every
+chart has a legend or direct labels, hover and keyboard focus give the same readout, and the
+calibration panel ships a table view so no value is gated behind a pointer.
+
+**On an empty ledger the panels say so** rather than rendering blank frames, and the hero
+explains what has to happen first. That is the screen you will actually see on day one.
 
 ---
 
@@ -187,3 +240,6 @@ These are the parts that are easy to skip and expensive to add later.
    of backtest results.
 7. **Metals are unreachable** at reference equity (MGC needs about USD 70,000). The universe is
    four effective clusters, not five.
+8. **The dashboard has not been visually reviewed by its author.** The Chrome extension was not
+   connected during the build, so it was verified by test and by code review, not by looking at
+   it. Report anything that renders wrong.
