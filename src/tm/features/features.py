@@ -92,7 +92,8 @@ REGISTRY: dict[str, FeatureDef] = {
         FeatureDef("volume", "Bar volume", "ohlcv.volume", None, "level"),
         FeatureDef("volume_rel", "Volume / rolling median volume", "ohlcv.volume", None, "ratio"),
         FeatureDef("gap_atr", "(open - prior close) in ATR units", "ohlcv.oc", 1, "zscore"),
-        FeatureDef("spread_proxy_ticks", "Corwin-Schultz style spread estimate, in ticks", "ohlcv.hl", 2, "level"),
+        FeatureDef("spread_proxy_ticks", "Corwin-Schultz style spread estimate, in ticks. RELATIVE USE ONLY -- conflates volatility with spread on volatile bars", "ohlcv.hl", 2, "level"),
+        FeatureDef("spread_proxy_median", "Rolling median of spread_proxy_ticks, the baseline the proxy is read against", "spread_proxy_ticks", 120, "level"),
         # --- bar bookkeeping --------------------------------------------
         FeatureDef("bars_available", "Bars used to compute this set", "ohlcv", None, "count"),
     ]
@@ -332,6 +333,10 @@ def compute_frame(
     out["volume_rel"] = v / med_v
     out["gap_atr"] = (o - prev_c) / out["atr_14"]
     out["spread_proxy_ticks"] = _spread_proxy(h, l, c, instrument.tick_size)
+    # The proxy is only meaningful against its own history, so the baseline is a feature too.
+    out["spread_proxy_median"] = (
+        out["spread_proxy_ticks"].rolling(120, min_periods=60).median()
+    )
 
     out["bars_available"] = np.arange(1, len(df) + 1, dtype="int64")
 

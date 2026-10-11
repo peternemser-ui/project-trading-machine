@@ -1,0 +1,22 @@
+# IBKR connection. Phase 4.
+#
+# The PORT decides which account you reach, not the `mode` field below -- IBKR routes on the
+# port. 7497/4002 are paper; 7496/4001 are live. The mismatch check in
+# src/tm/exec/connection.py compares the two and warns loudly, because a config typo here is
+# the difference between a paper fill and a real one.
+
+ibkr:
+  host: 127.0.0.1        # loopback only; exposing the API to the network is a bad trade
+  port: 7497             # TWS paper
+  client_id: 17
+  mode: paper
+  gateway: tws           # tws | ib_gateway
+  account: ""            # leave blank to use the connection's default account
+  readonly: true         # true until a playbook has actually been validated
+  timeout_sec: 8.0
+
+  # IBKR resets nightly and Gateway needs a daily restart. A 24/7 book must treat its own
+  # broker vanishing as an expected event (doctrine section 4), not as an outage.
+  nightly_reset_start_et: "23:45"
+  nightly_reset_end_et: "00:45"
+  use_ibc: false         # IbcAlpha/IBC handles the daily restart and relogin
