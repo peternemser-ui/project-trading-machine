@@ -51,10 +51,16 @@ CONTAMINATION_PATTERNS: tuple[tuple[str, str], ...] = (
     (r"\b(p\s*&\s*l|pnl|profit and loss)\b", "references PnL state"),
     (r"\b(analyst|drafter|verifier|reviewer)\b", "references another seat"),
     (r"\balready (long|short)\b", "references an existing position"),
-    (r"\b(average|avg) (down|up)\b", "proposes averaging into a loser (pitfall P-007)"),
+    # "averaging" as well as "average"/"avg": the gerund is the form people actually write,
+    # and the narrower pattern let "averaging down here" through.
+    (r"\b(averag(e|ing)|avg) (down|up)\b", "proposes averaging into a loser (pitfall P-007)"),
     (r"\bneeds? (this|it) to work\b", "states a need rather than an observation"),
     (r"\bmake back\b", "frames the trade as recovering a prior loss"),
     (r"\bdown on the (day|week|month)\b", "references PnL state"),
+    # R-denominated or percentage PnL: "down 3R on the week", "up 2% today". The prose-only
+    # pattern above missed the numeric form, which is the one a trader is far more likely to
+    # write.
+    (r"\b(up|down)\s+\d+(\.\d+)?\s*(r|%|pct)\b", "references PnL state"),
 )
 
 

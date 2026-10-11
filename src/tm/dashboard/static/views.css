@@ -1,0 +1,235 @@
+/* Styles for the Trade desk, Test lab and Admin views.
+ *
+ * Same tokens as style.css, which owns the palette. This file adds only the structures those
+ * three views need: tab chrome, the pipeline stage list, the four-part exit card, and the
+ * admin precondition list.
+ */
+
+/* ---------------------------------------------------------------- tabs */
+
+.tabs { display: flex; gap: 0.15rem; flex-wrap: wrap; }
+.tab {
+  font: inherit;
+  font-size: 0.8438rem;
+  padding: 0.35rem 0.8rem;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-radius: 2px 2px 0 0;
+}
+.tab:hover { color: var(--text-primary); background: var(--grid); }
+.tab.is-on {
+  color: var(--text-primary);
+  font-weight: 620;
+  border-bottom-color: var(--series-1);
+}
+.shell.one-col { grid-template-columns: minmax(0, 1fr); }
+
+/* ---------------------------------------------------------------- trade desk */
+
+.srcnote {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-bottom: 0.7rem;
+  line-height: 1.45;
+}
+.srcnote .sim {
+  color: #0b0b0b;
+  background: var(--warning);
+  padding: 0.05rem 0.4rem;
+  border-radius: 2px;
+  font-weight: 500;
+  margin-right: 0.4rem;
+}
+
+.barnav { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 1.1rem; }
+.barnav input[type="range"] { flex: 1; min-width: 6rem; accent-color: var(--series-1); }
+
+.verdict {
+  border-left: 3px solid var(--axis);
+  padding: 0.75rem 0.9rem;
+  margin-bottom: 1.2rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.verdict.trade { border-left-color: var(--good); }
+.verdict.no_trade { border-left-color: var(--text-muted); }
+.verdict.gate_blocked { border-left-color: var(--series-2); }
+.verdict .v-head { font-weight: 620; margin-bottom: 0.2rem; }
+.verdict .v-meta { font-size: 0.8125rem; color: var(--text-secondary); }
+
+/* the pipeline, top to bottom */
+.stages { display: grid; gap: 0; }
+.stage {
+  display: grid;
+  grid-template-columns: 1.9rem minmax(0, 1fr);
+  gap: 0.7rem;
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--grid);
+}
+.stage:first-child { border-top: 0; }
+.stage .s-num {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  padding-top: 0.15rem;
+}
+.stage .s-title {
+  font-size: 0.875rem; font-weight: 500;
+  display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
+}
+.stage .s-head {
+  font-size: 0.8125rem; color: var(--text-secondary);
+  margin-top: 0.1rem; line-height: 1.45;
+}
+.stage .s-detail {
+  font-size: 0.75rem; color: var(--text-muted);
+  margin-top: 0.3rem; line-height: 1.5;
+}
+.stage .s-detail div { margin-bottom: 0.12rem; }
+.stage.skipped { opacity: 0.5; }
+
+.chip {
+  font-size: 0.6875rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 2px;
+  border: 1px solid var(--axis);
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.chip.pass { border-color: var(--good); color: var(--success-text); }
+.chip.stop { border-color: var(--critical); color: var(--critical); }
+.chip.warn { border-color: var(--warning); }
+.chip.skipped { border-style: dashed; }
+
+.cond-tier {
+  font-size: 0.75rem;
+  font-weight: 620;
+  color: var(--text-secondary);
+  padding-top: 0.9rem;
+}
+td.cond-why { white-space: normal; min-width: 18rem; font-size: 0.75rem; color: var(--text-muted); }
+td.mono { font-variant-numeric: tabular-nums; }
+
+/* the four-part exit */
+.exit-parts { display: grid; gap: 0.6rem; margin-top: 0.4rem; }
+.exit-part {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr);
+  gap: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--hairline);
+  border-left: 2px solid var(--good);
+  border-radius: var(--radius);
+}
+.exit-part.missing { border-left-color: var(--critical); }
+.exit-part .e-n { font-weight: 620; font-size: 0.8125rem; color: var(--text-muted); }
+.exit-part .e-label { font-size: 0.8125rem; font-weight: 500; }
+.exit-part .e-val {
+  font-size: 0.8125rem; color: var(--text-secondary); font-variant-numeric: tabular-nums;
+}
+
+.spec {
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  max-height: 34rem;
+  overflow-y: auto;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  padding: 1rem 1.1rem;
+}
+.spec h1 { font-size: 1.0625rem; margin: 0 0 0.6rem; }
+.spec h2 { font-size: 0.9375rem; margin: 1.3rem 0 0.5rem; }
+.spec h3 { font-size: 0.8438rem; margin: 1rem 0 0.4rem; }
+.spec p { margin: 0 0 0.6rem; max-width: 74ch; }
+.spec ul { margin: 0 0 0.7rem; padding-left: 1.2rem; }
+.spec li { margin-bottom: 0.2rem; }
+.spec table { font-size: 0.75rem; margin: 0.5rem 0 1rem; }
+.spec code {
+  font-size: 0.78em; background: var(--grid); padding: 0.05rem 0.25rem; border-radius: 2px;
+}
+.spec hr { border: 0; border-top: 1px solid var(--grid); margin: 1.2rem 0; }
+.spec blockquote {
+  margin: 0.6rem 0; padding-left: 0.8rem;
+  border-left: 2px solid var(--series-1); color: var(--text-secondary);
+}
+
+/* ---------------------------------------------------------------- test lab */
+
+.labgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; }
+.labcard {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  padding: 0.9rem 1rem 1rem;
+  display: flex; flex-direction: column; gap: 0.5rem;
+}
+.labcard h3 { margin: 0; font-size: 0.875rem; }
+.labcard p { margin: 0; font-size: 0.75rem; color: var(--text-muted); line-height: 1.5; flex: 1; }
+.labcard .l-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
+.labcard .l-hint { font-size: 0.72rem; color: var(--text-muted); }
+.labcard.running { border-left: 2px solid var(--warning); }
+.labcard.ok { border-left: 2px solid var(--good); }
+.labcard.bad { border-left: 2px solid var(--critical); }
+
+.blockedlist { margin-top: 1.3rem; border-top: 1px solid var(--grid); padding-top: 0.9rem; }
+.blockedlist .bl {
+  font-size: 0.8125rem; padding: 0.4rem 0;
+  display: grid; grid-template-columns: minmax(10rem, auto) minmax(0, 1fr); gap: 1rem;
+}
+.blockedlist .bl .bl-n { color: var(--text-secondary); }
+.blockedlist .bl .bl-r { color: var(--text-muted); font-size: 0.75rem; line-height: 1.45; }
+
+.console {
+  margin: 0;
+  font-family: ui-monospace, Consolas, Menlo, monospace;
+  font-size: 0.75rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 34rem;
+  overflow-y: auto;
+  background: var(--plane);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  padding: 0.85rem 1rem;
+}
+.console.small { font-size: 0.72rem; max-height: 28rem; }
+
+/* ---------------------------------------------------------------- admin */
+
+.kv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.9rem 1.5rem;
+}
+.kv-grid .kvi { border-top: 1px solid var(--grid); padding-top: 0.5rem; }
+.kv-grid .kvi .k { font-size: 0.72rem; color: var(--text-secondary); }
+.kv-grid .kvi .v {
+  font-size: 0.9375rem; font-weight: 500; font-variant-numeric: tabular-nums; margin-top: 0.1rem;
+}
+.kv-grid .kvi .v.bad { color: var(--critical); }
+.kv-grid .kvi .v.good { color: var(--success-text); }
+
+.warnlist { margin-top: 1.1rem; display: grid; gap: 0.5rem; }
+.warnlist .wl {
+  font-size: 0.8125rem; line-height: 1.5;
+  padding: 0.55rem 0.75rem;
+  border-left: 2px solid var(--warning);
+  background: var(--grid);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+.warnlist .wl.hard { border-left-color: var(--critical); }
+
+.prelist { display: grid; gap: 0; }
+.prelist .pr {
+  display: grid; grid-template-columns: 1.3rem minmax(9rem, auto) minmax(0, 1fr); gap: 0.7rem;
+  padding: 0.6rem 0; border-top: 1px solid var(--grid); align-items: start;
+}
+.prelist .pr:first-child { border-top: 0; }
+.prelist .pr .p-mark { font-size: 0.75rem; font-weight: 620; }
+.prelist .pr .p-mark.yes { color: var(--success-text); }
+.prelist .pr .p-mark.no { color: var(--critical); }
+.prelist .pr .p-label { font-size: 0.8125rem; font-weight: 500; }
+.prelist .pr .p-detail { font-size: 0.75rem; color: var(--text-muted); line-height: 1.5; }

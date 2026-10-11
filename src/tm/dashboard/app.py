@@ -106,6 +106,18 @@ async def stylecss(request: Request) -> Response:
     return FileResponse(STATIC / "style.css", media_type="text/css")
 
 
+@app.get("/views.js")
+async def viewsjs(request: Request) -> Response:
+    _authorise(request)
+    return FileResponse(STATIC / "views.js", media_type="application/javascript")
+
+
+@app.get("/views.css")
+async def viewscss(request: Request) -> Response:
+    _authorise(request)
+    return FileResponse(STATIC / "views.css", media_type="text/css")
+
+
 @app.get("/api/state")
 async def state(request: Request) -> JSONResponse:
     _authorise(request)
@@ -440,3 +452,79 @@ def write_state_snapshot(path: Path) -> Path:
     """Dump the state payload to JSON. Used by the offline snapshot mode."""
     path.write_text(json.dumps(build_state(), indent=2, default=str), encoding="utf-8")
     return path
+
+
+# ---------------------------------------------------------------------------
+# Trade Desk, Test Lab and Admin routes. Payloads live in views.py.
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/playbooks")
+async def playbooks(request: Request) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    return JSONResponse(views.playbooks_payload())
+
+
+@app.get("/api/tradedesk")
+async def tradedesk(
+    request: Request,
+    playbook: str = "s2_range_fade",
+    symbol: str = "MES",
+    bar: int = -1,
+    simulate: bool = True,
+    regime: str = "mean_reverting",
+) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    try:
+        return JSONResponse(views.tradedesk_payload(playbook, symbol, bar, simulate, regime))
+    except (KeyError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.get("/api/scan")
+async def scan(
+    request: Request,
+    playbook: str = "s2_range_fade",
+    symbol: str = "MES",
+    simulate: bool = True,
+    regime: str = "mean_reverting",
+) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    try:
+        return JSONResponse(views.scan_payload(playbook, symbol, simulate, regime))
+    except (KeyError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.get("/api/testlab")
+async def testlab(request: Request) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    return JSONResponse(views.test_lab_payload())
+
+
+@app.post("/api/testlab/run")
+async def testlab_run(request: Request, action: str) -> JSONResponse:
+    """Run one Test Lab action. POST because it is not idempotent and takes real time."""
+    _authorise(request)
+    from tm.dashboard import views
+
+    try:
+        return JSONResponse(views.run_test_action(action))
+    except KeyError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.get("/api/admin")
+async def admin(request: Request) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    return JSONResponse(views.admin_payload())

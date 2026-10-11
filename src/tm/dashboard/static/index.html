@@ -6,6 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Trading Machine</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="views.css">
 </head>
 <body data-palette="#2a78d6,#eb6834,#1baf7a">
 
@@ -21,6 +22,12 @@
     <h1>Trading machine</h1>
     <span class="scope">local only &middot; <span id="ledger-root">&mdash;</span></span>
   </div>
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button class="tab is-on" role="tab" data-view="measure" aria-selected="true">Measure</button>
+    <button class="tab" role="tab" data-view="desk" aria-selected="false">Trade desk</button>
+    <button class="tab" role="tab" data-view="lab" aria-selected="false">Test lab</button>
+    <button class="tab" role="tab" data-view="admin" aria-selected="false">Admin</button>
+  </nav>
   <div class="topbar-actions">
     <span id="stamp" class="stamp">&mdash;</span>
     <button id="theme" type="button" class="btn-quiet" aria-label="Switch theme">Theme</button>
@@ -28,7 +35,7 @@
   </div>
 </header>
 
-<div class="shell">
+<div class="shell view" id="view-measure">
 
   <!-- ===================== annunciator rail ===================== -->
   <aside class="rail" aria-labelledby="rail-h">
@@ -184,6 +191,143 @@
   </main>
 </div>
 
+<!-- ===================== TRADE DESK ===================== -->
+<div class="shell one-col view" id="view-desk" hidden>
+  <main class="main">
+    <section class="panel" aria-labelledby="desk-h">
+      <h2 id="desk-h">How a trade gets made</h2>
+      <p class="sub">
+        One candidate, eight stages, every condition with the number it was tested against.
+        A stage that refuses says which one and why; the stages after it are marked not-evaluated
+        rather than quietly left out. This is the whole decision logic, visible.
+      </p>
+      <div class="filters" role="group" aria-label="Candidate">
+        <label>Playbook <select id="d-playbook"></select></label>
+        <label>Instrument <select id="d-symbol"></select></label>
+        <label>Market shape <select id="d-regime">
+          <option value="mean_reverting">mean reverting</option>
+          <option value="trending">trending</option>
+          <option value="regime_switching">regime switching</option>
+          <option value="noise">pure noise</option>
+          <option value="vol_clustered">volatility clustered</option>
+        </select></label>
+        <label class="check"><input type="checkbox" id="d-simulate" checked> Simulate unverified specs</label>
+        <button id="d-run" type="button" class="btn">Run</button>
+        <button id="d-find" type="button" class="btn-quiet">Find a firing bar</button>
+      </div>
+      <div id="d-source" class="srcnote"></div>
+      <div class="barnav">
+        <button id="d-prev" type="button" class="btn-quiet">&larr; earlier</button>
+        <input type="range" id="d-bar" min="320" max="5999" value="5999">
+        <button id="d-next" type="button" class="btn-quiet">later &rarr;</button>
+        <span id="d-barlabel" class="stamp"></span>
+      </div>
+      <div id="d-verdict" class="verdict"></div>
+      <div id="d-stages" class="stages"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="cond-h">
+      <h2 id="cond-h">Entry conditions, by timeframe tier</h2>
+      <p class="sub">
+        Context can only permit, never command. Setup forms the signal. Trigger times the entry.
+        The tiers are never collapsed, so a trade refused by context is a different event from
+        one refused by setup.
+      </p>
+      <div id="d-conditions" class="table-wrap"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="dt-h">
+      <h2 id="dt-h">The ticket and its four-part exit</h2>
+      <p class="sub">
+        No order transmits without all four parts (hard rule H2). This is where your "every trade
+        must have an exit strategy" requirement stops being a preference.
+      </p>
+      <div id="d-ticket"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="pb-h">
+      <h2 id="pb-h">Playbook specification</h2>
+      <p class="sub">
+        The mechanism, written before any statistics: why this should work, who is on the other
+        side, and when it should stop working. A fit with no mechanism is not promotable at any
+        Sharpe.
+      </p>
+      <div id="d-spec" class="spec"></div>
+    </section>
+  </main>
+</div>
+
+<!-- ===================== TEST LAB ===================== -->
+<div class="shell one-col view" id="view-lab" hidden>
+  <main class="main">
+    <section class="panel" aria-labelledby="lab-h">
+      <h2 id="lab-h">Test lab</h2>
+      <p class="sub">
+        Two kinds of testing, deliberately separated. Software regression asks "does the code do
+        what it says". Strategy validation asks "is this edge real". Passing the first tells you
+        nothing about the second, and conflating them is how a system passes its tests and loses
+        money anyway.
+      </p>
+      <div id="lab-actions" class="labgrid"></div>
+      <div id="lab-blocked" class="blockedlist"></div>
+    </section>
+    <section class="panel" aria-labelledby="labout-h">
+      <h2 id="labout-h">Output</h2>
+      <p class="sub">Run output, verbatim. Each action runs as a fresh subprocess, so nothing passes on warm state.</p>
+      <pre id="lab-output" class="console">Nothing run yet.</pre>
+    </section>
+  </main>
+</div>
+
+<!-- ===================== ADMIN ===================== -->
+<div class="shell one-col view" id="view-admin" hidden>
+  <main class="main">
+    <section class="panel" aria-labelledby="conn-h">
+      <h2 id="conn-h">Broker connection</h2>
+      <p class="sub">
+        The port decides which account you reach, not the mode field &mdash; IBKR routes on the
+        port. 7497 and 4002 are paper; 7496 and 4001 are live. A mismatch between the two is
+        flagged loudly because it is the difference between a paper fill and a real one.
+      </p>
+      <div id="a-conn"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="pre-h">
+      <h2 id="pre-h">What has to be true before a first order</h2>
+      <p class="sub">
+        Each precondition names what is missing. Most are not satisfied; the list is the route
+        from here to a first paper order rather than a status badge.
+      </p>
+      <div id="a-pre"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="rules-h">
+      <h2 id="rules-h">Hard rule enforcement</h2>
+      <p class="sub">
+        Derived by reading the checker source, not from a hand-maintained list, so this table
+        cannot drift from what the code actually does. A rule enforced only by prose keeps
+        getting violated.
+      </p>
+      <div id="a-rules" class="table-wrap"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="specs-h">
+      <h2 id="specs-h">Instrument registry</h2>
+      <p class="sub">
+        Every spec here is a baseline for comparison against IBKR, not an authority. Trusting a
+        tick value typed from memory is the exact failure the architecture exists to catch.
+      </p>
+      <div id="a-specs" class="table-wrap"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="mand-h">
+      <h2 id="mand-h">Mandate</h2>
+      <p class="sub" id="a-mandate-note"></p>
+      <pre id="a-mandate" class="console small"></pre>
+    </section>
+  </main>
+</div>
+
 <!-- decision card -->
 <div id="card-backdrop" class="backdrop" hidden></div>
 <aside id="card" class="card" hidden role="dialog" aria-modal="true" aria-labelledby="card-h">
@@ -197,5 +341,6 @@
 <div id="tip" class="tip" hidden aria-hidden="true"></div>
 
 <script src="app.js" type="module"></script>
+<script src="views.js" type="module"></script>
 </body>
 </html>

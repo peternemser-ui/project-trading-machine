@@ -313,8 +313,12 @@ def run(
     s2 = S2Tradeability.TRADEABLE_AS_IS
 
     # --- 4. gate panel (before any sizing) ------------------------------
+    # The gate panel is evaluated AS OF THE DECISION, which means the setup bar's timestamp --
+    # not wall clock. Using wall clock made every historical candidate fail `market_closed`
+    # whenever the inspector happened to be run outside trading hours, which is both wrong and
+    # the kind of wrong that looks like the playbook being conservative.
     gi = gate_inputs or GateInputs(
-        now=now, equity=portfolio.equity, open_risk=portfolio.open_risk,
+        now=setup.bar_ts.to_pydatetime(), equity=portfolio.equity, open_risk=portfolio.open_risk,
         cluster_risk=dict(portfolio.cluster_risk), n_positions=portfolio.n_positions,
         cluster_positions=dict(portfolio.cluster_positions),
         deployed_margin=portfolio.deployed_margin,

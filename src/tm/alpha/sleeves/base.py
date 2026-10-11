@@ -187,6 +187,12 @@ def spread_conditions(
     )
 
     # Relative stress: the C-S proxy against its own recent typical level.
+    #
+    # The multiple is deliberately loose. The Corwin-Schultz estimator is noisy bar to bar, so
+    # a tight ratio rejects a third of all bars on noise alone rather than on illiquidity. The
+    # honest calibration comes from real quoted spreads in Phase 4; until then this catches only
+    # gross outliers, and that limitation is stated rather than hidden behind a tidy number.
+    stress_multiple = 4.0
     proxy = trigger.get("spread_proxy_ticks", None)
     median = trigger.get("spread_proxy_median", None)
     if isinstance(proxy, float) and isinstance(median, float) and proxy == proxy and median == median and median > 0:
@@ -197,9 +203,9 @@ def spread_conditions(
                 tier=Tier.TRIGGER,
                 feature_id="spread_proxy_ticks / spread_proxy_median",
                 op="<=",
-                threshold=2.5,
+                threshold=stress_multiple,
                 observed=ratio,
-                passed=ratio <= 2.5,
+                passed=ratio <= stress_multiple,
                 provenance=trigger.provenance["spread_proxy_ticks"].tag()
                 if "spread_proxy_ticks" in trigger.provenance else "unavailable",
                 rationale="The Corwin-Schultz proxy used relatively, which is the only "

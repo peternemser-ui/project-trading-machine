@@ -1024,4 +1024,48 @@ try {
   if (saved) document.documentElement.setAttribute("data-theme", saved);
 } catch { /* storage unavailable */ }
 
-load();
+// ---------------------------------------------------------------- views
+
+/* Shared helpers for views.js, exposed on one namespace rather than duplicated. */
+window.TM = { $, el, svg, fmt, css, showTip, hideTip, attachTip, table };
+
+const VIEWS = ["measure", "desk", "lab", "admin"];
+let viewsReady = {};
+
+async function showView(name) {
+  for (const v of VIEWS) {
+    const node = $("view-" + v);
+    if (node) node.hidden = v !== name;
+  }
+  for (const b of document.querySelectorAll(".tab")) {
+    const on = b.dataset.view === name;
+    b.classList.toggle("is-on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  }
+  try { localStorage.setItem("tm_view", name); } catch { /* private window */ }
+
+  // Each view loads its own data the first time it is opened, so the initial page load stays
+  // fast and a view that needs a subprocess does not run one until it is actually looked at.
+  const v = window.TM.views;
+  if (!v) return;
+  try {
+    if (name === "desk") { await v.initDesk(); viewsReady.desk = true; }
+    if (name === "lab") { await v.initLab(); viewsReady.lab = true; }
+    if (name === "admin") { await v.initAdmin(); viewsReady.admin = true; }
+  } catch (e) {
+    const mount = $("view-" + name);
+    if (mount) mount.prepend(el("div", { class: "banner" }, "Could not load this view: " + e.message));
+  }
+}
+
+for (const b of document.querySelectorAll(".tab")) {
+  b.addEventListener("click", () => showView(b.dataset.view));
+}
+
+load().then(() => {
+  let start = "measure";
+  try { start = localStorage.getItem("tm_view") || "measure"; } catch { /* private window */ }
+  if (!VIEWS.includes(start)) start = "measure";
+  // views.js registers window.TM.views as a module, which may land after this line.
+  setTimeout(() => showView(start), 0);
+});

@@ -93,6 +93,9 @@ spot_controls:
 
 session:
   require_liquid_hours: false          # 24/7 is the point
+  # A genuinely 24/7 instrument has no session close to be near, so this is zero rather than
+  # absent -- stated explicitly so the gate panel is not relying on a code-side default.
+  min_minutes_to_session_close: 0
   allow_limit_outside_liquid: true
   # Weekend crypto is thinner and gappier. Reduce, do not forbid.
   weekend_size_multiplier: 0.5

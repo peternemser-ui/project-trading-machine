@@ -248,8 +248,11 @@ class GateChecker(Checker):
                 message=f"market is closed: {st.reason or st.label}",
                 observed=st.label,
             )
+            # .get with a default rather than [...]: the crypto panel has no
+            # min_minutes_to_session_close because a 24/7 instrument has no session close, and
+            # reading it unconditionally crashed the gate panel on every crypto symbol.
             if st.minutes_to_close is not None:
-                need = float(cfg["session"]["min_minutes_to_session_close"])
+                need = float(cfg["session"].get("min_minutes_to_session_close", 0))
                 self._check(
                     st.minutes_to_close >= need,
                     rule="SESSION", field="too_close_to_session_close",

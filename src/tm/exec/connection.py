@@ -235,6 +235,49 @@ def config_warnings(cfg: ConnectionConfig, exists: bool) -> list[str]:
     return out
 
 
+#: Maximum heartbeat age before the watchdog counts as dead. Matches the crypto gate panel's
+#: require_watchdog_heartbeat_sec, because the two must agree or the gate and the admin view
+#: would disagree about whether a spot position is protected.
+WATCHDOG_MAX_AGE_SEC = 30.0
+
+
+def _watchdog_alive(heartbeat_dir: Path, now: datetime | None = None) -> bool:
+    """A fresh heartbeat FILE, not merely a directory that exists.
+
+    The first version of this check tested whether the directory was non-empty, and a .gitkeep
+    placeholder made it report the watchdog as running. A false positive on a safety-critical
+    precondition is worse than no check at all: it is the difference between "I know crypto spot
+    is unprotected" and "I believe it is protected".
+    """
+    if not heartbeat_dir.is_dir():
+        return False
+    beats = [p for p in heartbeat_dir.glob("watchdog*.json") if p.is_file()]
+    if not beats:
+        return False
+    newest = max(p.stat().st_mtime for p in beats)
+    ref = (now or datetime.now(UTC)).timestamp()
+    return (ref - newest) <= WATCHDOG_MAX_AGE_SEC
+
+
+def _watchdog_detail(heartbeat_dir: Path) -> str:
+    if not heartbeat_dir.is_dir():
+        return "no heartbeat directory. The watchdog is not built yet (H14)."
+    beats = [p for p in heartbeat_dir.glob("watchdog*.json") if p.is_file()]
+    if not beats:
+        return (
+            "no watchdog heartbeat file. Not built yet, and required before any crypto spot "
+            "position: IBKR crypto cannot hold a broker-side stop, so the watchdog is the only "
+            "protection (H14)."
+        )
+    age = datetime.now(UTC).timestamp() - max(p.stat().st_mtime for p in beats)
+    if age <= WATCHDOG_MAX_AGE_SEC:
+        return f"heartbeat {age:.0f}s old"
+    return (
+        f"heartbeat is {age:.0f}s old, past the {WATCHDOG_MAX_AGE_SEC:.0f}s limit. Any crypto "
+        f"spot position is currently unprotected."
+    )
+
+
 def preconditions() -> list[Precondition]:
     """Everything that must be true before an order could be transmitted.
 
@@ -284,9 +327,8 @@ def preconditions() -> list[Precondition]:
             f"{trials.count()} trial(s) logged, no backtest run yet.",
         ),
         Precondition(
-            "watchdog", "Watchdog running", watchdog_state.exists() and any(watchdog_state.iterdir()),
-            "Not built. Required before any crypto spot position: IBKR crypto cannot hold a "
-            "broker-side stop (H14).",
+            "watchdog", "Watchdog running", _watchdog_alive(watchdog_state),
+            _watchdog_detail(watchdog_state),
         ),
         Precondition(
             "backtest", "Backtest engine", False,

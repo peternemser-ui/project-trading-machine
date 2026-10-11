@@ -60,7 +60,12 @@ class SyntheticSpec:
     annual_vol: float = 0.18
     annual_drift: float = 0.0
     # Regime-specific knobs.
-    momentum_phi: float = 0.08  # AR(1) coefficient on returns, TRENDING only
+    # AR(1) coefficient on returns, TRENDING only. 0.08 produces mild momentum that survives
+    # an hourly autocorrelation test but does NOT register as a trend on a resampled daily
+    # frame: the path stays inefficient, so a trend sleeve's context tier correctly refuses it.
+    # 0.25 produces trends a daily efficiency_ratio test can actually see, which is what the
+    # S1 inspection needs in order to be inspectable at all.
+    momentum_phi: float = 0.25
     reversion_kappa: float = 0.05  # pull strength, MEAN_REVERTING only
     switch_every: int = 500  # bars per block, REGIME_SWITCHING only
     vol_persistence: float = 0.92  # GARCH beta, VOL_CLUSTERED only
@@ -93,11 +98,27 @@ def _returns(spec: SyntheticSpec, per_bar_vol: float, per_bar_drift: float) -> n
         return z * per_bar_vol
 
     if spec.regime is Regime.TRENDING:
+        # AR(1) momentum plus a slow-switching drift regime. The switching matters: pure AR(1)
+        # with constant drift wanders, and a trend sleeve needs sustained directional runs with
+        # an efficient path, which is what a persistent drift sign produces.
         r = np.empty(n)
-        r[0] = z[0] * per_bar_vol + per_bar_drift
         phi = spec.momentum_phi
+        rng2 = np.random.default_rng(spec.seed + 54321)
+        # Mean run length of about 45 bars, so a resampled daily frame sees multi-week legs.
+        flips = rng2.random(n) < (1.0 / 45.0)
+        sign = 1.0
+        # Drift calibrated so price stays a REALISTIC distance from a 40-bar anchor. At
+        # 0.35 x vol the series ran 12+ ATRs from its anchor, which no market does, and the
+        # trend sleeve correctly refused every bar as "already in the last third". Scaling the
+        # strength of synthetic trends until a sleeve fires would be fitting the data to the
+        # strategy; this is calibrating the generator to resemble a market, which is the
+        # opposite. Target is roughly 2-5 ATRs of deviation at the peak of a run.
+        drift_mag = max(abs(per_bar_drift), per_bar_vol * 0.08)
+        r[0] = z[0] * per_bar_vol + sign * drift_mag
         for i in range(1, n):
-            r[i] = phi * r[i - 1] + z[i] * per_bar_vol + per_bar_drift
+            if flips[i]:
+                sign = -sign
+            r[i] = phi * r[i - 1] + z[i] * per_bar_vol + sign * drift_mag
         return r
 
     if spec.regime is Regime.MEAN_REVERTING:
