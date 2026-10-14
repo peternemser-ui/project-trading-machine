@@ -334,12 +334,20 @@
 
 <!-- ===================== DESIGN CENTER ===================== -->
 <div class="view" id="view-design" hidden>
-  <div class="shell design-shell">
+  <div class="shell design-shell3">
+
+    <!-- strategy tree -->
     <aside class="rail" aria-labelledby="g-tree-h">
-      <h2 id="g-tree-h" class="rail-title">Strategies</h2>
-      <p class="rail-note">One canonical, versioned specification per strategy. Drafts never become executable by being saved.</p>
+      <button id="g-new" type="button" class="btn newstrat">+ New strategy</button>
+      <h2 id="g-tree-h" class="rail-title">My strategies</h2>
+      <p class="rail-note">Versioned drafts. Every parameter change is logged as a trial (H12). No draft becomes executable for production by being saved.</p>
+      <ul id="g-tree-drafts" class="dtree"></ul>
+      <h2 class="rail-title">Built-in playbooks</h2>
+      <p class="rail-note">Read-only references. New strategy with the same engine starts from the identical defaults.</p>
       <ul id="g-tree" class="dtree"></ul>
     </aside>
+
+    <!-- editor -->
     <main class="main">
       <section class="panel" aria-labelledby="g-h">
         <div class="design-head">
@@ -352,20 +360,74 @@
           </div>
         </div>
         <div id="g-meta" class="srcnote"></div>
-        <div id="g-describe" class="spec gview"></div>
+
+        <div id="g-describe" class="gview">
+          <div id="g-describe-ro" class="spec"></div>
+          <textarea id="g-spec-edit" class="specedit" hidden spellcheck="false"
+            aria-label="Mechanism specification (markdown)"></textarea>
+        </div>
         <div id="g-configure" class="gview" hidden></div>
         <div id="g-visual" class="gview" hidden></div>
-        <div id="g-code" class="gview" hidden></div>
+        <pre id="g-code" class="gview codeview" hidden></pre>
+
+        <div id="g-errors" class="gerrors" hidden></div>
+
         <div class="design-actions">
-          <button class="btn-quiet" disabled title="Authoring is Phase 3; the editor is read-only until the canonical strategy document exists.">Save draft</button>
-          <button class="btn-quiet" disabled title="Claude authoring tools are Phase 3.">Ask Claude to revise</button>
-          <button class="btn-quiet" disabled title="Phase 3.">Show diff</button>
-          <button class="btn-quiet" disabled title="Phase 3.">Validate specification</button>
-          <button class="btn-quiet" disabled title="Phase 3.">Send to Strategy Lab</button>
-          <span class="cap">No Trade-live button exists in this editor, by specification.</span>
+          <button id="g-save" type="button" class="btn">Save draft</button>
+          <button id="g-test" type="button" class="btn-quiet">Test signal scan</button>
+          <button id="g-sim" type="button" class="btn-quiet">Run simulation</button>
+          <select id="g-sim-bars" aria-label="Simulation length">
+            <option value="300">300 bars (fast)</option>
+            <option value="1200" selected>1,200 bars</option>
+            <option value="3000">3,000 bars</option>
+          </select>
+          <button id="g-desk" type="button" class="btn-quiet">Open in Trading Desk</button>
+          <button id="g-archive" type="button" class="btn-quiet">Archive</button>
+          <span class="cap">No Trade-live button exists in this editor, by specification. Promotion runs through Module 10.</span>
         </div>
+
+        <div id="g-results" class="gresults" hidden></div>
       </section>
     </main>
+
+    <!-- Claude collaborator -->
+    <aside class="airail">
+      <section class="panel" aria-labelledby="ai-h">
+        <h2 id="ai-h">Claude collaborator</h2>
+        <p class="sub">
+          Proposes a reviewable draft diff — never applies anything itself, never touches risk
+          limits or the mandate. Applying a proposal is your action and logs a trial like any
+          other edit.
+        </p>
+        <p id="ai-status" class="cap"></p>
+        <textarea id="ai-request" class="specedit ai-input" rows="4" spellcheck="true"
+          placeholder="e.g. Make this stricter about volatility so it only fades quiet markets. Or: review my mechanism section and poke holes in it."></textarea>
+        <div class="ai-actions">
+          <button id="ai-send" type="button" class="btn">Propose revision</button>
+          <span id="ai-busy" class="cap" hidden>Thinking&hellip; this can take up to a minute.</span>
+        </div>
+        <div id="ai-out" class="ai-out"></div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<!-- new strategy dialog -->
+<div id="newstrat-backdrop" class="backdrop" hidden></div>
+<div id="newstrat-pop" class="palette newstrat-pop" hidden role="dialog" aria-modal="true" aria-label="New strategy">
+  <div class="ns-body">
+    <h2>New strategy</h2>
+    <label class="ns-field">Name
+      <input id="ns-title" type="text" maxlength="60" placeholder="e.g. Quiet-market fade" autocomplete="off">
+    </label>
+    <fieldset class="ns-field">
+      <legend>Engine</legend>
+      <div id="ns-engines"></div>
+    </fieldset>
+    <div class="ns-actions">
+      <button id="ns-create" type="button" class="btn">Create draft</button>
+      <button id="ns-cancel" type="button" class="btn-quiet">Cancel</button>
+    </div>
   </div>
 </div>
 

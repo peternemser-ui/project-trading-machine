@@ -557,3 +557,111 @@ async def readiness(request: Request) -> JSONResponse:
     from tm.dashboard import views
 
     return JSONResponse(views.readiness_payload())
+
+
+# ---------------------------------------------------------------------------
+# Design Center. POSTs change draft documents only — never the mandate, never
+# the registry, never anything executable in production.
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/design")
+async def design(request: Request) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    return JSONResponse(views.design_payload())
+
+
+async def _json_body(request: Request) -> dict:
+    try:
+        body = await request.json()
+    except Exception as e:  # malformed JSON
+        raise HTTPException(status_code=400, detail=f"invalid JSON body: {e}") from e
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="body must be a JSON object")
+    return body
+
+
+@app.post("/api/design/create")
+async def design_create(request: Request) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    body = await _json_body(request)
+    try:
+        return JSONResponse(views.design_create(str(body.get("title", "")), str(body.get("engine", ""))))
+    except (KeyError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.post("/api/design/save")
+async def design_save(request: Request) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    body = await _json_body(request)
+    try:
+        return JSONResponse(views.design_save(str(body.get("id", "")), body.get("patch") or {}))
+    except (KeyError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.post("/api/design/archive")
+async def design_archive(request: Request) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    body = await _json_body(request)
+    try:
+        return JSONResponse(views.design_archive(str(body.get("id", ""))))
+    except (KeyError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.post("/api/design/test")
+async def design_test(request: Request) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    body = await _json_body(request)
+    try:
+        return JSONResponse(
+            views.design_test(
+                str(body.get("id", "")),
+                symbol=str(body.get("symbol", "")),
+                regime=str(body.get("regime", "")),
+            )
+        )
+    except (KeyError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.post("/api/design/simulate")
+async def design_simulate(request: Request) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    body = await _json_body(request)
+    try:
+        return JSONResponse(
+            views.design_simulate(
+                str(body.get("id", "")),
+                bars=int(body.get("bars", 1200)),
+                regime=str(body.get("regime", "")),
+            )
+        )
+    except (KeyError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.post("/api/design/ai")
+async def design_ai(request: Request) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    body = await _json_body(request)
+    try:
+        return JSONResponse(views.design_ai_propose(str(body.get("id", "")), str(body.get("request", ""))))
+    except (KeyError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e

@@ -590,103 +590,167 @@ export async function initAdmin() {
 // ---------------------------------------------------------------- design center
 
 /* The Design Center defines the system; Strategy Lab evaluates it (spec section 9).
- * Today the canonical strategy document is the playbook spec plus the sleeve's typed
- * parameters, both read-only. The four views edit nothing yet: authoring, drafts and
- * diffs are Phase 3, and the view says so instead of simulating an editor. */
+ *
+ * Drafts are canonical, versioned documents (candidates/<id>/) that run through the exact
+ * same pipeline, checkers and simulator as the built-in playbooks. Everything here edits a
+ * DRAFT only: nothing in this view can make a strategy executable for production, and every
+ * applied parameter change — human or AI-proposed — is logged as a trial (H12). */
 
-let DESIGN_SEL = null;
+let GD = null;          // /api/design payload
+let GSEL = null;        // { kind: "draft" | "builtin", id }
+let GWIRED = false;
+let AI_PROPOSAL = null;
 
-export async function initDesign() {
-  if (!PLAYBOOKS) PLAYBOOKS = await getJSON("/api/playbooks");
-  const tree = $("g-tree");
-  if (!tree.childNodes.length) {
-    for (const p of PLAYBOOKS.playbooks) {
-      const li = el("li");
-      const btn = el("button", { type: "button", "data-pb": p.name });
-      btn.appendChild(el("span", {}, p.name));
-      btn.appendChild(el("span", { class: "d-sub" }, `${p.sleeve} · autonomy: ${p.autonomy} · v1 (unversioned until Phase 3)`));
-      btn.addEventListener("click", () => selectDesign(p.name));
-      li.appendChild(btn);
-      tree.appendChild(li);
-    }
-    for (const b of document.querySelectorAll(".vbtn")) {
-      b.addEventListener("click", () => showGView(b.dataset.gview));
-    }
-  }
-  if (!DESIGN_SEL) selectDesign(PLAYBOOKS.playbooks[0].name);
+async function postJSON(url, body) {
+  const r = await fetch(url, {
+    method: "POST", credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || r.statusText);
+  return data;
 }
 
-function selectDesign(name) {
-  DESIGN_SEL = name;
-  for (const b of document.querySelectorAll("#g-tree button")) {
-    b.classList.toggle("is-on", b.dataset.pb === name);
+export async function initDesign() {
+  GD = await getJSON("/api/design");
+  if (!PLAYBOOKS) PLAYBOOKS = await getJSON("/api/playbooks");
+  wireDesign();
+  renderTrees();
+  $("ai-status").textContent = GD.ai.available
+    ? `Model ${GD.ai.model}. ${GD.ai.credentials_hint || ""}`
+    : GD.ai.reason;
+  if (GSEL && findDoc(GSEL)) selectG(GSEL.kind, GSEL.id);
+  else if (GD.drafts.length) selectG("draft", GD.drafts[0].id);
+  else selectG("builtin", PLAYBOOKS.playbooks.find((p) => !p.draft).name);
+}
+
+function findDoc(sel) {
+  return sel.kind === "draft"
+    ? GD.drafts.find((d) => d.id === sel.id)
+    : PLAYBOOKS.playbooks.find((p) => p.name === sel.id && !p.draft);
+}
+
+function wireDesign() {
+  if (GWIRED) return;
+  GWIRED = true;
+  for (const b of document.querySelectorAll(".vbtn")) {
+    b.addEventListener("click", () => showGView(b.dataset.gview));
   }
-  const p = PLAYBOOKS.playbooks.find((x) => x.name === name);
-  $("g-h").textContent = p.name;
-  $("g-meta").textContent =
-    `Canonical source: ${p.spec_path}${p.spec_exists ? "" : " (MISSING)"} · sleeve ${p.sleeve} · ` +
-    "read-only. Saved drafts, versions and diffs arrive with the Phase 3 authoring layer; no " +
-    "draft is eligible for execution by being saved.";
+  $("g-new").addEventListener("click", openNewStrat);
+  $("ns-cancel").addEventListener("click", closeNewStrat);
+  $("newstrat-backdrop").addEventListener("click", closeNewStrat);
+  $("ns-create").addEventListener("click", createStrat);
+  $("g-save").addEventListener("click", saveDraft);
+  $("g-test").addEventListener("click", runScanTest);
+  $("g-sim").addEventListener("click", runSimTest);
+  $("g-desk").addEventListener("click", openInDesk);
+  $("g-archive").addEventListener("click", archiveDraft);
+  $("ai-send").addEventListener("click", askClaude);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeNewStrat();
+  });
+}
 
-  renderMarkdown(p.spec_markdown, $("g-describe"));
+// ----- tree
 
-  const cfg = $("g-configure");
-  cfg.replaceChildren();
-  const t = el("table");
-  const thead = el("thead");
-  const hr = el("tr");
-  for (const h of ["Parameter", "Value", "Approved range"]) hr.appendChild(el("th", {}, h));
-  thead.appendChild(hr);
-  t.appendChild(thead);
-  const tb = el("tbody");
-  const rows = [
-    ["Sleeve", p.sleeve],
-    ["Context timeframe", p.context_tf],
-    ["Setup timeframe", p.setup_tf],
-    ["Trigger timeframe", p.trigger_tf],
-    ["Instrument universe", p.universe.join(", ")],
-    ["ATR stop multiple", String(p.atr_stop_multiple)],
-    ["Max hold (minutes)", String(p.max_hold_minutes)],
-    ["Autonomy stage", p.autonomy],
-  ];
-  for (const [k, v] of rows) {
-    const tr = el("tr");
-    tr.appendChild(el("td", {}, k));
-    tr.appendChild(el("td", { class: "mono" }, v));
-    tr.appendChild(el("td", {}, "Not defined — parameter envelopes are approved at deployment (Phase 3)"));
-    tb.appendChild(tr);
+function renderTrees() {
+  const drafts = $("g-tree-drafts");
+  drafts.replaceChildren();
+  if (!GD.drafts.length) {
+    const li = el("li");
+    li.appendChild(el("span", { class: "d-sub" }, "None yet. “New strategy” creates one."));
+    drafts.appendChild(li);
   }
-  t.appendChild(tb);
-  const wrap = el("div", { class: "table-wrap" });
-  wrap.appendChild(t);
-  cfg.appendChild(wrap);
-  cfg.appendChild(el("p", { class: "cap" },
-    "Values are read from the sleeve's typed definition. In-range tuning of a live deployment " +
-    "and out-of-range rejection are runtime-policy features that require the approval registry."));
+  for (const d of GD.drafts) {
+    const li = el("li");
+    const btn = el("button", { type: "button", "data-kind": "draft", "data-id": d.id });
+    btn.appendChild(el("span", {}, d.title));
+    btn.appendChild(el("span", { class: "d-sub" },
+      `${d.engine} · rev ${d.rev} · ${d.universe.length} instruments`));
+    btn.addEventListener("click", () => selectG("draft", d.id));
+    li.appendChild(btn);
+    drafts.appendChild(li);
+  }
+  const tree = $("g-tree");
+  tree.replaceChildren();
+  for (const p of PLAYBOOKS.playbooks.filter((x) => !x.draft)) {
+    const li = el("li");
+    const btn = el("button", { type: "button", "data-kind": "builtin", "data-id": p.name });
+    btn.appendChild(el("span", {}, p.name));
+    btn.appendChild(el("span", { class: "d-sub" }, `${p.sleeve} · read-only`));
+    btn.addEventListener("click", () => selectG("builtin", p.name));
+    li.appendChild(btn);
+    tree.appendChild(li);
+  }
+  markTree();
+}
 
-  const vis = $("g-visual");
-  vis.replaceChildren();
-  const ve = el("div", { class: "empty" });
-  ve.appendChild(el("strong", {}, "Visual rule graph: not built."));
-  ve.appendChild(el("div", {},
-    "The spec requires typed nodes (instrument selector, timeframe, indicator, condition, " +
-    "AND/OR grouping, entry intent, sizing, stop/trail, exit, schedule filter, risk constraint) " +
-    "over the same canonical document the other views read. Until that exists this tab is " +
-    "honest about its absence rather than showing a drawing that enforces nothing. The " +
-    "conditions this strategy actually tests are visible per-bar on the Trading Desk."));
-  vis.appendChild(ve);
+function markTree() {
+  for (const b of document.querySelectorAll("#g-tree button, #g-tree-drafts button")) {
+    b.classList.toggle("is-on",
+      Boolean(GSEL) && b.dataset.kind === GSEL.kind && b.dataset.id === GSEL.id);
+  }
+}
 
-  const code = $("g-code");
-  code.className = "gview codeview";
-  code.textContent =
-    `# Code view (read-only pointer)\n` +
-    `# The executable implementation of ${p.name} lives in:\n` +
-    `#   src/tm/alpha/sleeves/  (typed sleeve definition: conditions, tiers, exits)\n` +
-    `#   ${p.spec_path}  (mechanism specification, shown in Describe)\n` +
-    `#\n` +
-    `# Inline source display requires a read-only source endpoint; it is not faked here.\n` +
-    `# Unsupported custom code would appear as a labelled custom-code node with its own\n` +
-    `# tests and a code-only editing boundary (spec 9.3).`;
+// ----- selection and views
+
+function selectG(kind, id) {
+  GSEL = { kind, id };
+  AI_PROPOSAL = null;
+  $("ai-out").replaceChildren();
+  $("g-errors").hidden = true;
+  $("g-results").hidden = true;
+  markTree();
+
+  const isDraft = kind === "draft";
+  const doc = findDoc(GSEL);
+  if (!doc) return;
+
+  $("g-h").textContent = isDraft ? doc.title : doc.name;
+  $("g-meta").textContent = isDraft
+    ? `candidates/${doc.id}/ · ${doc.engine} engine · rev ${doc.rev} · updated ${fmt.ts(doc.updated_utc)} · ` +
+      "a draft is runnable through the Desk, the scan and the simulator, and nothing more."
+    : `${doc.spec_path} · ${doc.sleeve} · read-only built-in. Create a new strategy with this ` +
+      "engine to get an editable copy of its defaults.";
+
+  // Describe
+  const ro = $("g-describe-ro");
+  const ed = $("g-spec-edit");
+  if (isDraft) {
+    ro.hidden = true;
+    ed.hidden = false;
+    ed.value = doc.spec_markdown || "";
+  } else {
+    ed.hidden = true;
+    ro.hidden = false;
+    renderMarkdown(doc.spec_markdown, ro);
+  }
+
+  renderConfigure(doc, isDraft);
+  renderCode(doc, isDraft);
+  $("g-visual").replaceChildren(el("p", { class: "cap" },
+    "Open this tab to derive the rule table from a live pipeline run."));
+  $("g-visual").dataset.loaded = "";
+
+  // Actions only make sense on drafts; they stay visible and say why otherwise.
+  for (const [bid, why] of [
+    ["g-save", "Built-ins are read-only"], ["g-test", ""], ["g-sim", ""],
+    ["g-archive", "Built-ins cannot be archived"],
+  ]) {
+    const b = $(bid);
+    if (bid === "g-test" || bid === "g-sim") {
+      b.disabled = false; // scans and sims work for built-ins too
+    } else {
+      b.disabled = !isDraft;
+      b.title = isDraft ? "" : why + " — select or create a draft.";
+    }
+  }
+  $("ai-request").disabled = !isDraft;
+  $("ai-send").disabled = !isDraft;
+  $("ai-request").placeholder = isDraft
+    ? "e.g. Make this stricter about volatility so it only fades quiet markets. Or: review my mechanism section and poke holes in it."
+    : "Select or create a draft — built-in playbooks are read-only.";
 }
 
 function showGView(name) {
@@ -697,6 +761,514 @@ function showGView(name) {
   }
   for (const v of ["describe", "configure", "visual", "code"]) {
     $("g-" + v).hidden = v !== name;
+  }
+  if (name === "visual" && !$("g-visual").dataset.loaded) renderVisual();
+}
+
+function engineOf(doc) {
+  return GD.engines.find((e) => e.key === (doc.engine ||
+    (doc.sleeve && doc.sleeve.startsWith("S1") ? "trend_follow" : "range_fade")));
+}
+
+function renderConfigure(doc, isDraft) {
+  const cfg = $("g-configure");
+  cfg.replaceChildren();
+  const eng = engineOf(doc);
+
+  if (!isDraft) {
+    const t = el("table");
+    const hr = el("tr");
+    for (const h of ["Parameter", "Value"]) hr.appendChild(el("th", {}, h));
+    t.appendChild(el("thead")).appendChild(hr);
+    const tb = el("tbody");
+    const rows = [
+      ["Sleeve", doc.sleeve], ["Context timeframe", doc.context_tf],
+      ["Setup timeframe", doc.setup_tf], ["Trigger timeframe", doc.trigger_tf],
+      ["Universe", doc.universe.join(", ")],
+      ["ATR stop multiple", String(doc.atr_stop_multiple)],
+      ["Max hold (minutes)", String(doc.max_hold_minutes)],
+    ];
+    for (const p of (eng ? eng.params : [])) rows.push([p.key, String(p.default)]);
+    for (const [k, v] of rows) {
+      const tr = el("tr");
+      tr.appendChild(el("td", {}, k));
+      tr.appendChild(el("td", { class: "mono" }, v));
+      tb.appendChild(tr);
+    }
+    t.appendChild(tb);
+    const wrap = el("div", { class: "table-wrap" });
+    wrap.appendChild(t);
+    cfg.appendChild(wrap);
+    return;
+  }
+
+  const form = el("div", { class: "pform" });
+
+  const fTitle = el("label", { class: "pf-row" });
+  fTitle.appendChild(el("span", { class: "pf-k" }, "Title"));
+  const inTitle = el("input", { id: "pf-title", type: "text", maxlength: 60, value: doc.title });
+  fTitle.appendChild(inTitle);
+  form.appendChild(fTitle);
+
+  // universe checkboxes, grouped visually by cluster order from the registry
+  const uniBox = el("div", { class: "pf-row" });
+  uniBox.appendChild(el("span", { class: "pf-k" }, "Universe"));
+  const grid = el("div", { class: "uni-grid", id: "pf-universe" });
+  for (const inst of GD.instruments) {
+    const lab = el("label", { class: "uni-item" });
+    const cb = el("input", { type: "checkbox", value: inst.symbol });
+    cb.checked = doc.universe.includes(inst.symbol);
+    lab.appendChild(cb);
+    lab.appendChild(el("span", {}, inst.symbol));
+    lab.appendChild(el("span", { class: "uni-cluster" },
+      inst.cluster + (inst.spec_verified ? "" : " · unverified")));
+    grid.appendChild(lab);
+  }
+  uniBox.appendChild(grid);
+  form.appendChild(uniBox);
+
+  const tfRow = el("div", { class: "pf-row" });
+  tfRow.appendChild(el("span", { class: "pf-k" }, "Timeframes"));
+  const tfWrap = el("div", { class: "tf-wrap" });
+  for (const [key, label] of [["context_tf", "context"], ["setup_tf", "setup"], ["trigger_tf", "trigger"]]) {
+    const l = el("label", {}, label + " ");
+    const sel = el("select", { id: "pf-" + key });
+    for (const tf of GD.allowed_tfs) sel.appendChild(el("option", { value: tf }, tf));
+    sel.value = doc[key];
+    l.appendChild(sel);
+    tfWrap.appendChild(l);
+  }
+  tfRow.appendChild(tfWrap);
+  form.appendChild(tfRow);
+
+  for (const [key, label, step] of [
+    ["atr_stop_multiple", "ATR stop multiple", "0.1"],
+    ["max_hold_minutes", "Max hold (minutes)", "5"],
+  ]) {
+    const row = el("label", { class: "pf-row" });
+    row.appendChild(el("span", { class: "pf-k" }, label));
+    row.appendChild(el("input", { id: "pf-" + key, type: "number", step, value: doc[key] }));
+    form.appendChild(row);
+  }
+
+  form.appendChild(el("h3", {}, "Engine thresholds"));
+  form.appendChild(el("p", { class: "cap" },
+    "Every change you save is a new trial (H12) and raises the statistical bar this strategy " +
+    "must later clear. Tune with a reason, not a sweep."));
+  const pt = el("table", { class: "ptable" });
+  const phr = el("tr");
+  for (const h of ["Threshold", "Value", "Default", "What it means"]) phr.appendChild(el("th", {}, h));
+  pt.appendChild(el("thead")).appendChild(phr);
+  const ptb = el("tbody");
+  for (const p of eng.params) {
+    const tr = el("tr");
+    tr.appendChild(el("td", { class: "mono" }, p.key));
+    const td = el("td");
+    td.appendChild(el("input", {
+      type: "number", step: "any", "data-param": p.key,
+      value: doc.params[p.key] !== undefined ? doc.params[p.key] : p.default,
+    }));
+    tr.appendChild(td);
+    tr.appendChild(el("td", { class: "num mono" }, String(p.default)));
+    tr.appendChild(el("td", { class: "wrap cond-why" }, p.note));
+    ptb.appendChild(tr);
+  }
+  pt.appendChild(ptb);
+  const wrap = el("div", { class: "table-wrap" });
+  wrap.appendChild(pt);
+  form.appendChild(wrap);
+  cfg.appendChild(form);
+}
+
+function renderCode(doc, isDraft) {
+  const code = $("g-code");
+  if (isDraft) {
+    const clean = { ...doc };
+    delete clean.spec_markdown;
+    code.textContent =
+      `// canonical strategy document — candidates/${doc.id}/strategy.json\n` +
+      JSON.stringify(clean, null, 2) +
+      `\n\n// Executable engine: src/tm/alpha/sleeves/${doc.engine}.py` +
+      `\n// The document above parameterizes that engine; condition logic itself is typed,` +
+      `\n// tested code, which is why a draft is always runnable and always explainable.`;
+  } else {
+    code.textContent =
+      `# ${doc.name} — read-only built-in\n` +
+      `#   engine: src/tm/alpha/sleeves/\n` +
+      `#   mechanism: ${doc.spec_path}`;
+  }
+}
+
+/* Visual rules: not a mock graph — the actual condition table the engine evaluates, derived
+ * from one live pipeline run with the current thresholds, grouped by tier. */
+async function renderVisual() {
+  const vis = $("g-visual");
+  vis.replaceChildren(el("p", { class: "cap" }, "Running the pipeline to derive the rules…"));
+  const doc = findDoc(GSEL);
+  const name = GSEL.kind === "draft" ? doc.id : doc.name;
+  const symbol = doc.universe[0];
+  let d;
+  try {
+    d = await getJSON(`/api/tradedesk?playbook=${encodeURIComponent(name)}&symbol=${encodeURIComponent(symbol)}&bar=-1&simulate=true`);
+  } catch (e) {
+    vis.replaceChildren(el("div", { class: "empty" }, "Could not derive rules: " + e.message));
+    return;
+  }
+  vis.replaceChildren();
+  vis.dataset.loaded = "1";
+  vis.appendChild(el("p", { class: "cap" },
+    `Derived from a live evaluation on ${symbol} (${d.data_source}). These are the real ` +
+    "conditions with your current thresholds — change them in Configure, not here. " +
+    "Global safety policies (gates, sizing, checkers) apply after this logic and are not removable."));
+  const tiers = { context: [], setup: [], trigger: [] };
+  for (const c of d.conditions) (tiers[c.tier] || tiers.setup).push(c);
+  const labels = {
+    context: "CONTEXT — can only permit, never command",
+    setup: "SETUP — forms the signal",
+    trigger: "TRIGGER — times the entry",
+  };
+  for (const [tier, conds] of Object.entries(tiers)) {
+    if (!conds.length) continue;
+    const box = el("div", { class: "rulebox" });
+    box.appendChild(el("div", { class: "rule-tier" }, labels[tier]));
+    for (const c of conds) {
+      const row = el("div", { class: "rule" });
+      row.appendChild(el("span", { class: "rule-name" }, c.name));
+      row.appendChild(el("span", { class: "mono rule-expr" }, `${c.feature} ${c.op} ${c.threshold}`));
+      if (c.rationale) row.appendChild(el("span", { class: "rule-why" }, c.rationale));
+      box.appendChild(row);
+    }
+    vis.appendChild(box);
+  }
+  const ex = el("div", { class: "rulebox" });
+  ex.appendChild(el("div", { class: "rule-tier" }, "EXIT — all four parts required (H2)"));
+  for (const [n, v] of [
+    ["Hard stop", `${doc.atr_stop_multiple} × ATR`],
+    ["Target / trail", "engine-defined (see ticket on the Trading Desk)"],
+    ["Time stop", `${doc.max_hold_minutes} minutes`],
+    ["Falsifier", "pre-registered observable, adjudicated at its horizon"],
+  ]) {
+    const row = el("div", { class: "rule" });
+    row.appendChild(el("span", { class: "rule-name" }, n));
+    row.appendChild(el("span", { class: "mono rule-expr" }, v));
+    ex.appendChild(row);
+  }
+  vis.appendChild(ex);
+}
+
+// ----- new strategy dialog
+
+function openNewStrat() {
+  const box = $("ns-engines");
+  box.replaceChildren();
+  GD.engines.forEach((e, i) => {
+    const lab = el("label", { class: "ns-engine" });
+    const r = el("input", { type: "radio", name: "ns-engine", value: e.key });
+    if (i === 0) r.checked = true;
+    lab.appendChild(r);
+    const body = el("div");
+    body.appendChild(el("strong", {}, e.key));
+    body.appendChild(el("div", { class: "d-sub" }, e.label));
+    lab.appendChild(body);
+    box.appendChild(lab);
+  });
+  $("ns-title").value = "";
+  $("newstrat-pop").hidden = false;
+  $("newstrat-backdrop").hidden = false;
+  $("ns-title").focus();
+}
+
+function closeNewStrat() {
+  $("newstrat-pop").hidden = true;
+  $("newstrat-backdrop").hidden = true;
+}
+
+async function createStrat() {
+  const title = $("ns-title").value.trim();
+  const engine = (document.querySelector("input[name=ns-engine]:checked") || {}).value;
+  if (!title) { $("ns-title").focus(); return; }
+  try {
+    const doc = await postJSON("/api/design/create", { title, engine });
+    closeNewStrat();
+    PLAYBOOKS = null; // the Desk's playbook list must refetch to include the draft
+    GD = await getJSON("/api/design");
+    PLAYBOOKS = await getJSON("/api/playbooks");
+    renderTrees();
+    selectG("draft", doc.id);
+    showGView("describe");
+  } catch (e) {
+    alert_(e.message);
+  }
+}
+
+function alert_(msg) {
+  const er = $("g-errors");
+  er.hidden = false;
+  er.textContent = msg;
+}
+
+// ----- draft actions
+
+function collectPatch(doc) {
+  const patch = { params: {} };
+  patch.title = $("pf-title") ? $("pf-title").value.trim() : doc.title;
+  if ($("pf-universe")) {
+    patch.universe = [...document.querySelectorAll("#pf-universe input:checked")].map((c) => c.value);
+  }
+  for (const k of ["context_tf", "setup_tf", "trigger_tf"]) {
+    const n = $("pf-" + k);
+    if (n) patch[k] = n.value;
+  }
+  for (const k of ["atr_stop_multiple", "max_hold_minutes"]) {
+    const n = $("pf-" + k);
+    if (n) patch[k] = Number(n.value);
+  }
+  for (const inp of document.querySelectorAll("#g-configure input[data-param]")) {
+    patch.params[inp.dataset.param] = Number(inp.value);
+  }
+  if (!$("g-spec-edit").hidden) patch.spec_markdown = $("g-spec-edit").value;
+  return patch;
+}
+
+async function saveDraft() {
+  if (!GSEL || GSEL.kind !== "draft") return;
+  const doc = findDoc(GSEL);
+  $("g-errors").hidden = true;
+  try {
+    const updated = await postJSON("/api/design/save", { id: doc.id, patch: collectPatch(doc) });
+    const i = GD.drafts.findIndex((d) => d.id === doc.id);
+    GD.drafts[i] = updated;
+    PLAYBOOKS = null;
+    renderTrees();
+    selectG("draft", updated.id);
+    const er = $("g-errors");
+    er.hidden = false;
+    er.className = "gerrors ok";
+    er.textContent = `Saved rev ${updated.rev}. Parameter changes were logged as a trial (H12).`;
+    setTimeout(() => { er.hidden = true; er.className = "gerrors"; }, 4000);
+  } catch (e) {
+    const er = $("g-errors");
+    er.hidden = false;
+    er.className = "gerrors";
+    er.textContent = "Not saved: " + e.message;
+  }
+}
+
+async function archiveDraft() {
+  if (!GSEL || GSEL.kind !== "draft") return;
+  const doc = findDoc(GSEL);
+  if (!window.confirm(`Archive "${doc.title}"? It moves to candidates/_archive — nothing is deleted.`)) return;
+  await postJSON("/api/design/archive", { id: doc.id });
+  GSEL = null;
+  PLAYBOOKS = null;
+  await initDesign();
+}
+
+async function runScanTest() {
+  const doc = findDoc(GSEL);
+  const name = GSEL.kind === "draft" ? doc.id : doc.name;
+  const out = $("g-results");
+  out.hidden = false;
+  out.replaceChildren(el("p", { class: "cap" }, "Scanning many bars through the pipeline…"));
+  let d;
+  try {
+    d = GSEL.kind === "draft"
+      ? await postJSON("/api/design/test", { id: name })
+      : await getJSON(`/api/scan?playbook=${encodeURIComponent(name)}&symbol=${encodeURIComponent(doc.universe[0])}&simulate=true`);
+  } catch (e) {
+    out.replaceChildren(el("div", { class: "empty" }, "Scan failed: " + e.message));
+    return;
+  }
+  out.replaceChildren();
+  out.appendChild(el("h3", {}, `Signal scan — ${d.symbol}, ${d.regime} regime`));
+  out.appendChild(el("p", { class: "cap" }, d.note ||
+    "Synthetic-bar diagnostic: where the pipeline refuses the strategy, and how often it would fire."));
+  const g = el("div", { class: "kv-grid" });
+  for (const [k, v] of [
+    ["Bars evaluated", String(d.evaluated)],
+    ["Would fire", String(d.traded)],
+    ["Fire rate", fmt.pct(d.hit_rate, 1)],
+  ]) {
+    const i = el("div", { class: "kvi" });
+    i.appendChild(el("div", { class: "k" }, k));
+    i.appendChild(el("div", { class: "v" }, v));
+    g.appendChild(i);
+  }
+  out.appendChild(g);
+  const mount = el("div");
+  mount.style.marginTop = "0.9rem";
+  out.appendChild(mount);
+  barChartSimple(mount, d.stop_stages.map((s) => ({ label: s.stage, value: s.count })));
+  out.appendChild(el("p", { class: "cap" },
+    "Where evaluation stopped. Refused by its own conditions, by the gate panel, or by sizing " +
+    "are three different problems."));
+}
+
+async function runSimTest() {
+  if (!GSEL) return;
+  const doc = findDoc(GSEL);
+  const isDraft = GSEL.kind === "draft";
+  const out = $("g-results");
+  out.hidden = false;
+  if (!isDraft) {
+    out.replaceChildren(el("div", { class: "empty" },
+      "Simulations from this panel run on drafts (they write a scratch ledger inside the " +
+      "draft's folder). For built-ins use: python tools/simulate.py --playbook " + doc.name));
+    return;
+  }
+  const bars = Number($("g-sim-bars").value);
+  const btn = $("g-sim");
+  btn.disabled = true;
+  out.replaceChildren(el("p", { class: "cap" },
+    `Running the engine loop for ${bars.toLocaleString()} bars — this is a real subprocess and can take a few minutes…`));
+  let d;
+  try {
+    d = await postJSON("/api/design/simulate", { id: doc.id, bars });
+  } catch (e) {
+    btn.disabled = false;
+    out.replaceChildren(el("div", { class: "empty" }, "Simulation failed: " + e.message));
+    return;
+  }
+  btn.disabled = false;
+  out.replaceChildren();
+  if (!d.ok) {
+    const box = el("div", { class: "empty" });
+    box.appendChild(el("strong", {}, d.error));
+    if (d.output) box.appendChild(el("pre", { class: "console small" }, d.output));
+    out.appendChild(box);
+    return;
+  }
+  const b = d.broker || {};
+  out.appendChild(el("h3", {}, `Simulation — ${d.bars} bars, ${d.regime} regime`));
+  out.appendChild(el("p", { class: "cap" }, d.note));
+  const g = el("div", { class: "kv-grid" });
+  for (const [k, v, cls] of [
+    ["Decisions", fmt.n(d.decisions), ""],
+    ["Trades", fmt.n(d.trades), ""],
+    ["Closed trades", fmt.n(b.closed_trades || 0), ""],
+    ["Realised PnL (sim)", fmt.usd(b.realised_pnl || 0), (b.realised_pnl || 0) >= 0 ? "good" : "bad"],
+    ["Expectancy", b.expectancy_r === undefined ? "—" : fmt.r(b.expectancy_r),
+      (b.expectancy_r || 0) >= 0 ? "good" : "bad"],
+    ["Win rate", b.win_rate === undefined ? "—" : fmt.pct(b.win_rate, 1), ""],
+    ["Costs paid", fmt.usd(b.total_costs || 0), ""],
+    ["Halted", d.halted ? String(d.halt_reason) : "no", d.halted ? "bad" : ""],
+  ]) {
+    const i = el("div", { class: "kvi" });
+    i.appendChild(el("div", { class: "k" }, k));
+    i.appendChild(el("div", { class: "v " + cls }, v));
+    g.appendChild(i);
+  }
+  out.appendChild(g);
+  out.appendChild(el("p", { class: "cap" },
+    `Scratch ledger: ${d.ledger}. View it populated with python tools/dashboard.py --ledger "${d.ledger}".`));
+}
+
+async function openInDesk() {
+  if (!GSEL) return;
+  const doc = findDoc(GSEL);
+  const name = GSEL.kind === "draft" ? doc.id : doc.name;
+  PLAYBOOKS = null; // force the Desk to refetch so new drafts appear in its dropdown
+  await window.TM.showView("desk");
+  const sel = $("d-playbook");
+  if ([...sel.options].some((o) => o.value === name)) {
+    sel.value = name;
+    sel.dispatchEvent(new Event("change"));
+  }
+}
+
+// ----- Claude collaborator
+
+async function askClaude() {
+  if (!GSEL || GSEL.kind !== "draft") return;
+  const doc = findDoc(GSEL);
+  const req = $("ai-request").value.trim();
+  const out = $("ai-out");
+  if (!req) { $("ai-request").focus(); return; }
+  $("ai-send").disabled = true;
+  $("ai-busy").hidden = false;
+  out.replaceChildren();
+  let d;
+  try {
+    d = await postJSON("/api/design/ai", { id: doc.id, request: req });
+  } catch (e) {
+    d = { ok: false, error: e.message };
+  }
+  $("ai-send").disabled = false;
+  $("ai-busy").hidden = true;
+
+  if (!d.ok) {
+    const box = el("div", { class: "empty" });
+    box.appendChild(el("strong", {}, "No proposal. "));
+    box.appendChild(document.createTextNode(d.error || "Unknown error."));
+    if (d.raw) box.appendChild(el("pre", { class: "console small" }, d.raw));
+    out.appendChild(box);
+    return;
+  }
+
+  AI_PROPOSAL = d;
+  out.appendChild(el("h3", {}, "Proposal"));
+  out.appendChild(el("p", { class: "ai-expl" }, d.explanation || "(no explanation given)"));
+
+  if (!d.diff.length) {
+    out.appendChild(el("p", { class: "cap" }, "No changes proposed — the advice above is the whole answer."));
+  } else {
+    const t = el("table", { class: "difftable" });
+    const hr = el("tr");
+    for (const h of ["Field", "Current", "Proposed"]) hr.appendChild(el("th", {}, h));
+    t.appendChild(el("thead")).appendChild(hr);
+    const tb = el("tbody");
+    for (const r of d.diff) {
+      const tr = el("tr");
+      tr.appendChild(el("td", { class: "mono" }, r.field));
+      tr.appendChild(el("td", { class: "mono old" }, JSON.stringify(r.old)));
+      tr.appendChild(el("td", { class: "mono new" }, JSON.stringify(r.new)));
+      tb.appendChild(tr);
+    }
+    t.appendChild(tb);
+    const wrap = el("div", { class: "table-wrap" });
+    wrap.appendChild(t);
+    out.appendChild(wrap);
+  }
+
+  for (const err of d.validation_errors || []) {
+    out.appendChild(el("div", { class: "gerrors" }, "Blocked by validation: " + err));
+  }
+
+  const actions = el("div", { class: "ai-actions" });
+  const apply = el("button", { type: "button", class: "btn" }, "Apply to draft");
+  apply.disabled = !d.applicable;
+  if (!d.applicable) {
+    apply.title = d.diff.length ? "The proposal failed validation." : "Nothing to apply.";
+  }
+  apply.addEventListener("click", applyProposal);
+  const discard = el("button", { type: "button", class: "btn-quiet" }, "Discard");
+  discard.addEventListener("click", () => { AI_PROPOSAL = null; out.replaceChildren(); });
+  actions.appendChild(apply);
+  actions.appendChild(discard);
+  out.appendChild(actions);
+  out.appendChild(el("p", { class: "cap" },
+    `Model ${d.model}. ${d.usage.input_tokens.toLocaleString()} tokens in, ` +
+    `${d.usage.output_tokens.toLocaleString()} out. Applying logs a trial (H12).`));
+}
+
+async function applyProposal() {
+  if (!AI_PROPOSAL || !GSEL || GSEL.kind !== "draft") return;
+  const doc = findDoc(GSEL);
+  try {
+    const updated = await postJSON("/api/design/save", { id: doc.id, patch: AI_PROPOSAL.patch });
+    const i = GD.drafts.findIndex((x) => x.id === doc.id);
+    GD.drafts[i] = updated;
+    PLAYBOOKS = null;
+    AI_PROPOSAL = null;
+    renderTrees();
+    selectG("draft", updated.id);
+    const er = $("g-errors");
+    er.hidden = false;
+    er.className = "gerrors ok";
+    er.textContent = `Applied as rev ${updated.rev} and logged as a trial (H12).`;
+    setTimeout(() => { er.hidden = true; er.className = "gerrors"; }, 5000);
+  } catch (e) {
+    alert_("Could not apply: " + e.message);
   }
 }
 

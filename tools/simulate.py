@@ -72,9 +72,13 @@ def main() -> int:
     from tm.instruments import get as get_instrument
     from tm.ledger import score, store
 
+    from tm.design import store as design_store
+
     try:
-        sl = sleeves.get(a.playbook)
-    except KeyError as e:
+        # Registry playbooks first, then Design Center drafts - a draft simulates through
+        # the exact same engine loop as a built-in playbook.
+        sl = design_store.resolve_sleeve(a.playbook)
+    except (KeyError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
 

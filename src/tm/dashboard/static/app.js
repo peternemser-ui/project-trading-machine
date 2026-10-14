@@ -1341,6 +1341,8 @@ function viewFromHash() {
   return m ? m[1] : null;
 }
 
+window.TM.showView = showView; // views.js navigates (e.g. Design Center -> Trading Desk)
+
 for (const b of document.querySelectorAll(".tab")) {
   b.addEventListener("click", () => showView(b.dataset.view));
 }

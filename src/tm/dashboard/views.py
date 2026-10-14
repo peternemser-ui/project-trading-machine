@@ -55,6 +55,7 @@ def run_payload() -> dict[str, Any]:
 
 def playbooks_payload() -> dict[str, Any]:
     from tm.alpha import sleeves
+    from tm.design import store as DS
 
     out = []
     for name, sl in sleeves.all_sleeves().items():
@@ -63,6 +64,7 @@ def playbooks_payload() -> dict[str, Any]:
             {
                 "name": name,
                 "sleeve": sl.sleeve,
+                "draft": False,
                 "spec_path": sl.spec_path(),
                 "spec_exists": spec.exists(),
                 "spec_markdown": spec.read_text(encoding="utf-8") if spec.exists() else "",
@@ -73,6 +75,26 @@ def playbooks_payload() -> dict[str, Any]:
                 "max_hold_minutes": sl.max_hold_minutes,
                 "atr_stop_multiple": sl.atr_stop_multiple,
                 "autonomy": "research",
+            }
+        )
+    # Design Center drafts are inspectable on the Trading Desk too: same pipeline, same
+    # checkers, flagged as drafts so nothing mistakes one for a registered playbook.
+    for doc in DS.list_drafts():
+        out.append(
+            {
+                "name": doc["id"],
+                "sleeve": f"{DS.ENGINES[doc['engine']].sleeve} (draft)",
+                "draft": True,
+                "spec_path": f"candidates/{doc['id']}/spec.md",
+                "spec_exists": True,
+                "spec_markdown": DS.spec_markdown(doc["id"]),
+                "context_tf": doc["context_tf"],
+                "setup_tf": doc["setup_tf"],
+                "trigger_tf": doc["trigger_tf"],
+                "universe": list(doc["universe"]),
+                "max_hold_minutes": doc["max_hold_minutes"],
+                "atr_stop_multiple": doc["atr_stop_multiple"],
+                "autonomy": "draft",
             }
         )
     return {"playbooks": out, "spec_missing": sleeves.spec_missing()}
@@ -120,8 +142,9 @@ def tradedesk_payload(
     from tm.data.synthetic import Regime, SyntheticSpec, generate
     from tm.features.features import at_bar, compute_frame
     from tm.governance import pipeline
+    from tm.design import store as DS
 
-    sl = sleeves.get(playbook)
+    sl = DS.resolve_sleeve(playbook)
     inst = I.get(symbol)
     equity = float(risk_config()["capital"]["reference_equity_usd"])
 
@@ -283,8 +306,9 @@ def scan_payload(playbook: str, symbol: str, simulate: bool, regime: str, limit:
     from tm.data.synthetic import Regime, SyntheticSpec, generate
     from tm.features.features import at_bar, compute_frame
     from tm.governance import pipeline
+    from tm.design import store as DS
 
-    sl = sleeves.get(playbook)
+    sl = DS.resolve_sleeve(playbook)
     inst = I.get(symbol)
     equity = float(risk_config()["capital"]["reference_equity_usd"])
     setup_tf, ctx_tf = Timeframe(sl.setup_tf), Timeframe(sl.context_tf)
@@ -955,3 +979,124 @@ def hard_rules_status() -> list[dict[str, Any]]:
             }
         )
     return out
+
+
+# ---------------------------------------------------------------------------
+# Design Center: create, edit, test and AI-assist draft strategies.
+# ---------------------------------------------------------------------------
+
+
+def design_payload() -> dict[str, Any]:
+    from tm.design import ai as design_ai
+    from tm.design import store as DS
+
+    reg = I.registry()
+    drafts = []
+    for doc in DS.list_drafts():
+        drafts.append({**doc, "spec_markdown": DS.spec_markdown(doc["id"])})
+    return {
+        "engines": DS.engine_catalog(),
+        "drafts": drafts,
+        "allowed_tfs": list(DS.ALLOWED_TFS),
+        "instruments": [
+            {"symbol": s, "cluster": i.cluster, "spec_verified": i.spec_verified}
+            for s, i in reg.items()
+        ],
+        "ai": design_ai.status(),
+    }
+
+
+def design_create(title: str, engine: str) -> dict[str, Any]:
+    from tm.design import store as DS
+
+    doc = DS.create(title, engine)
+    return {**doc, "spec_markdown": DS.spec_markdown(doc["id"])}
+
+
+def design_save(draft_id: str, patch: dict[str, Any]) -> dict[str, Any]:
+    from tm.design import store as DS
+
+    doc = DS.save(draft_id, patch)
+    return {**doc, "spec_markdown": DS.spec_markdown(doc["id"])}
+
+
+def design_archive(draft_id: str) -> dict[str, Any]:
+    from tm.design import store as DS
+
+    return {"archived_to": DS.archive(draft_id)}
+
+
+def design_test(draft_id: str, symbol: str = "", regime: str = "") -> dict[str, Any]:
+    """Stop-stage scan for a draft: where does the pipeline refuse it, and how often would it
+    fire? A diagnostic on synthetic bars — labelled that way, never promotion evidence."""
+    from tm.design import store as DS
+
+    doc = DS.load(draft_id)
+    regime = regime or ("trending" if doc["engine"] == "trend_follow" else "mean_reverting")
+    symbol = symbol or doc["universe"][0]
+    if symbol not in doc["universe"]:
+        raise ValueError(f"{symbol} is not in this strategy's universe")
+    out = scan_payload(draft_id, symbol, True, regime, limit=250)
+    out["note"] = (
+        "Synthetic-bar diagnostic. It shows which stage refuses the strategy and how often it "
+        "would fire — not whether it makes money. Promotion evidence comes from Module 10."
+    )
+    return out
+
+
+def design_simulate(draft_id: str, bars: int = 1200, regime: str = "") -> dict[str, Any]:
+    """Run the real engine loop on the draft in an isolated scratch ledger and summarise.
+
+    A subprocess, like the Test Lab actions, so nothing passes on warm state. The scratch
+    ledger lives inside the draft's own folder: its decisions and trials never touch the real
+    ledger, and re-running replaces it.
+    """
+    import json
+
+    from tm.design import store as DS
+
+    doc = DS.load(draft_id)
+    regime = regime or ("trending" if doc["engine"] == "trend_follow" else "regime_switching")
+    bars = max(200, min(int(bars), 6000))
+    root = project_root()
+    sim_dir = root / "candidates" / doc["id"] / "sim"
+
+    cmd = [
+        sys.executable, "tools/simulate.py",
+        "--ledger", str(sim_dir), "--playbook", doc["id"],
+        "--bars", str(bars), "--regime", regime, "--reset",
+    ]
+    try:
+        proc = subprocess.run(
+            cmd, cwd=root, capture_output=True, text=True, timeout=600, check=False
+        )
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "simulation timed out after 600s"}
+
+    run_file = sim_dir / "state" / "run.json"
+    if proc.returncode != 0 or not run_file.exists():
+        tail = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()[-3000:]
+        return {"ok": False, "error": f"simulation failed (exit {proc.returncode})", "output": tail}
+
+    run = json.loads(run_file.read_text(encoding="utf-8"))
+    return {
+        "ok": True,
+        "note": (
+            "Synthetic-bar simulation through the real engine, broker model and checkers, in an "
+            "isolated scratch ledger. A result here is machinery evidence, not alpha evidence."
+        ),
+        "regime": regime,
+        "bars": run.get("bars_processed"),
+        "decisions": run.get("decisions"),
+        "trades": run.get("trades"),
+        "halted": run.get("halted"),
+        "halt_reason": run.get("halt_reason"),
+        "broker": run.get("broker") or {},
+        "ledger": str(sim_dir),
+    }
+
+
+def design_ai_propose(draft_id: str, request: str) -> dict[str, Any]:
+    from tm.design import ai as design_ai
+
+    return design_ai.propose(draft_id, request)
