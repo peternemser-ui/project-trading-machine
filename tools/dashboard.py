@@ -77,8 +77,35 @@ def main() -> int:
     if not a.no_open:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
 
+    _watch_supervising_shell()
     uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning", access_log=False)
     return 0
+
+
+def _watch_supervising_shell() -> None:
+    """Exit when the native shell that spawned us dies, however it dies.
+
+    The Tauri shell (src-tauri) kills our process tree on a graceful window close, but a
+    force-killed shell (Task Manager "End task", taskkill /F) never runs its exit handler.
+    When TM_SHELL_PID is set we hold a SYNCHRONIZE handle on that process and exit the moment
+    it signals, so no token-bearing loopback service outlives its window either way.
+    """
+    pid = os.environ.get("TM_SHELL_PID")
+    if not pid or sys.platform != "win32":
+        return
+    import ctypes
+
+    SYNCHRONIZE = 0x0010_0000
+    INFINITE = 0xFFFF_FFFF
+    handle = ctypes.windll.kernel32.OpenProcess(SYNCHRONIZE, False, int(pid))
+    if not handle:
+        return  # shell already gone or inaccessible; nothing to watch
+
+    def _wait() -> None:
+        ctypes.windll.kernel32.WaitForSingleObject(handle, INFINITE)
+        os._exit(0)
+
+    threading.Thread(target=_wait, daemon=True, name="shell-watchdog").start()
 
 
 if __name__ == "__main__":

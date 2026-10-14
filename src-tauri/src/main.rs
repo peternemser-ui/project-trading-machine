@@ -77,6 +77,9 @@ fn spawn_backend(root: &PathBuf, port: u16, token: &str) -> std::io::Result<Chil
         .arg(port.to_string())
         .current_dir(root)
         .env("TM_SESSION_TOKEN", token)
+        // Lets the backend exit on its own if this shell dies without running its exit
+        // handler (Task Manager "End task", power loss of the process, a crash).
+        .env("TM_SHELL_PID", std::process::id().to_string())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     #[cfg(windows)]
@@ -177,8 +180,18 @@ fn main() {
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 // The backend dies with the shell: no orphaned loopback service holding
-                // ledger data after the window closes.
+                // ledger data after the window closes. The Store/alias python.exe is a shim
+                // that spawns the real interpreter as a grandchild, so a plain kill() of the
+                // direct child orphans the actual server — kill the whole tree.
                 if let Some(mut child) = app.state::<Backend>().0.lock().unwrap().take() {
+                    #[cfg(windows)]
+                    {
+                        use std::os::windows::process::CommandExt;
+                        let _ = Command::new("taskkill")
+                            .args(["/PID", &child.id().to_string(), "/T", "/F"])
+                            .creation_flags(0x0800_0000)
+                            .status();
+                    }
                     let _ = child.kill();
                     let _ = child.wait();
                 }
