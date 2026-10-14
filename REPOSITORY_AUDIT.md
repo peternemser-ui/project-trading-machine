@@ -100,6 +100,16 @@ The conflict is recorded as C4 in `CLAUDE.md` §5 and surfaced on the Production
 as an unresolved live-configuration gate. Live risk-taking is blocked anyway (specs unverified),
 so nothing is lost by resolving this deliberately rather than silently.
 
+**ADR-5 (added 2026-10-14, after Phase 1): Native Windows shell via Tauri 2 (Rust), as a wrapper.**
+Spec §3 calls packaging "an architecture decision after audit, not a reason to rewrite the app",
+and §17.3 permits "a Windows shell ... without relocating trading logic into the UI". `src-tauri/`
+is exactly that: a Rust process that picks a free loopback port, generates the session token,
+spawns `tools/dashboard.py` with the token injected via `TM_SESSION_TOKEN`, waits for readiness,
+points a WebView2 window at it, and kills the backend on exit. No trading logic, no IPC into the
+page, no change to the loopback+token access model. The browser launch path remains fully
+functional as the reversible fallback. WinUI/XAML rewrite was rejected (would discard the
+working, tested UI); Electron rejected (heavier runtime, no benefit over the OS-shipped WebView2).
+
 **ADR-4: Friday/weekend policy and universe emphasis are readiness items, not code defaults.**
 Spec R09 (commodities/indexes emphasis, not crypto) and R11 (Friday exit-only, flat weekends)
 conflict with the existing 24/7 crypto/FX-scoped trend sleeve. Recorded as C5; shown in

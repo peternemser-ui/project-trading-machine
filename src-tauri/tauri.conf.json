@@ -1,0 +1,29 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AUTO TRADE",
+  "version": "0.1.0",
+  "identifier": "local.autotrade.terminal",
+  "build": {
+    "frontendDist": "ui-boot"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "AUTO TRADE",
+        "width": 1600,
+        "height": 950,
+        "minWidth": 1100,
+        "minHeight": 650,
+        "center": true,
+        "backgroundColor": "#0B1016"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": false
+  }
+}

@@ -173,6 +173,25 @@ Two spec-versus-doctrine conflicts are deliberately unresolved and visible on th
 screen rather than silently decided: C4 (spec R13's 5%/95% capital split vs the mandate's
 25%/75%) and C5 (weekend-flat, commodities/indexes emphasis vs the 24/7 crypto/FX sleeve).
 
+### Native Windows shell (Tauri 2 / Rust)
+
+`src-tauri/` wraps the terminal in a native WebView2 window — no address bar, own taskbar
+identity, window position persisted and restored. It is a supervisor, not an app rewrite
+(audit ADR-5): it spawns the Python backend on a free loopback port with a token it injects
+via `TM_SESSION_TOKEN`, navigates to it when ready, and kills it on exit. The access model is
+unchanged. Trading logic never enters the shell.
+
+```bash
+# prerequisites (one-time): rustup + VS Build Tools C++ workload; WebView2 ships with Windows 11
+cd src-tauri
+cargo run                 # development
+cargo build --release     # produces target/release/auto-trade-shell.exe
+```
+
+Launch the release exe from anywhere (it finds the repo via its own path, the working
+directory, or `TM_PROJECT_ROOT`); set `TM_LEDGER_ROOT` first to view a different ledger.
+`python tools/dashboard.py` remains the reversible browser fallback.
+
 **Access.** Three independent checks, because the page shows position state, P&L and the whole
 decision ledger: the socket binds `127.0.0.1` only; every request's client address must be a
 loopback address; every request must carry the token. No data leaves the machine — there is no

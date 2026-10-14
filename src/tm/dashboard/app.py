@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import os
 import secrets
 from datetime import UTC, datetime
 from pathlib import Path
@@ -40,8 +41,11 @@ from tm.validate import holdout, trials
 STATIC = Path(__file__).resolve().parent / "static"
 TOKEN_COOKIE = "tm_session"
 
-#: Generated per process. Restarting the dashboard invalidates any old link.
-SESSION_TOKEN = secrets.token_urlsafe(32)
+#: Generated per process. Restarting the dashboard invalidates any old link. A supervising
+#: native shell (src-tauri) injects its own token via TM_SESSION_TOKEN so it can authenticate
+#: the webview it opens; the env var is process-local, so the access model is unchanged:
+#: loopback-only plus a secret the launching process holds.
+SESSION_TOKEN = os.environ.get("TM_SESSION_TOKEN") or secrets.token_urlsafe(32)
 
 app = FastAPI(title="Trading Machine", docs_url=None, redoc_url=None, openapi_url=None)
 

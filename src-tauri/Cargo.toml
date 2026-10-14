@@ -1,0 +1,18 @@
+[package]
+name = "auto-trade-shell"
+version = "0.1.0"
+description = "Native Windows shell for the AUTO TRADE terminal. Windowing and process supervision only; all trading logic stays in the Python services."
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-window-state = "2"
+ureq = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[profile.release]
+strip = true
+lto = true
