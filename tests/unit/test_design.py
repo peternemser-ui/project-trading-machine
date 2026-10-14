@@ -101,6 +101,35 @@ def test_archive_removes_from_listing(draft):
         DS.load(draft["id"])
 
 
+def test_rsi_reversion_engine_is_available_and_builds():
+    """The Wilder RSI engine: a third template with its own thresholds, multi-timeframe by
+    construction, never present in the playbook registry."""
+    from tm.alpha.sleeves import all_sleeves
+    from tm.alpha.sleeves.rsi_reversion import RsiReversion
+
+    assert "rsi_reversion" in DS.ENGINES
+    assert "rsi_reversion_template" not in all_sleeves(), "engine templates are not playbooks"
+    params = DS.engine_params("rsi_reversion")
+    assert params["rsi_oversold"] == 30.0 and params["rsi_overbought"] == 70.0
+
+    doc = DS.create("pytest rsi scratch", "rsi_reversion")
+    try:
+        sl = DS.build_sleeve(doc)
+        assert isinstance(sl, RsiReversion)
+        assert sl.context_tf != sl.setup_tf != sl.trigger_tf, "multi-timeframe by default"
+        doc2 = DS.save(doc["id"], {"params": {"rsi_oversold": 25.0}})
+        assert DS.build_sleeve(doc2).rsi_oversold == 25.0
+    finally:
+        DS.archive(doc["id"])
+        import shutil
+
+        arch = DS.drafts_root() / "_archive"
+        if arch.exists():
+            for p in arch.iterdir():
+                if p.name.startswith(doc["id"]):
+                    shutil.rmtree(p, ignore_errors=True)
+
+
 def test_ai_proposal_patch_is_validated_like_a_human_edit(draft):
     """The collaborator's output obeys store.validate_patch; a bad patch is flagged, not applied."""
     errors = DS.validate_patch(draft, {"params": {"dev_atr_trigger": "lots"}})

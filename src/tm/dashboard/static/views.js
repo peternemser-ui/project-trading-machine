@@ -746,8 +746,10 @@ function selectG(kind, id) {
       b.title = isDraft ? "" : why + " — select or create a draft.";
     }
   }
+  const aiReady = GD.ai && GD.ai.available;
   $("ai-request").disabled = !isDraft;
-  $("ai-send").disabled = !isDraft;
+  $("ai-send").disabled = !isDraft || !aiReady;
+  if (!aiReady) $("ai-send").title = GD.ai.reason || "Collaborator unavailable.";
   $("ai-request").placeholder = isDraft
     ? "e.g. Make this stricter about volatility so it only fades quiet markets. Or: review my mechanism section and poke holes in it."
     : "Select or create a draft — built-in playbooks are read-only.";

@@ -24,6 +24,7 @@ from typing import Any
 
 from tm.alpha.sleeves import Sleeve, all_sleeves
 from tm.alpha.sleeves.range_fade import RangeFade
+from tm.alpha.sleeves.rsi_reversion import RsiReversion
 from tm.alpha.sleeves.trend_follow import TrendFollow
 from tm.config import project_root
 from tm import instruments as I
@@ -37,11 +38,13 @@ _STRUCTURAL = {"name", "sleeve", "context_tf", "setup_tf", "trigger_tf", "univer
 ENGINES: dict[str, type[Sleeve]] = {
     "range_fade": RangeFade,
     "trend_follow": TrendFollow,
+    "rsi_reversion": RsiReversion,
 }
 
 ENGINE_LABELS = {
     "range_fade": "Mean reversion — fade a stretched move back to its anchor",
     "trend_follow": "Trend following — ride a persistent directional move",
+    "rsi_reversion": "Wilder RSI reversion — multi-timeframe RSI extremes, fade back to the anchor",
 }
 
 #: One-line meaning per tunable threshold, shown next to the input in Configure.
@@ -63,6 +66,13 @@ PARAM_NOTES: dict[str, str] = {
     "donchian_exhausted": "Setup: channel position beyond this is chasing an exhausted move",
     "dev_atr_max": "Setup: max deviation from anchor — too stretched means late",
     "trail_atr_multiple": "Exit: trailing stop distance in ATRs",
+    "ctx_rsi_low": "Context: higher-frame Wilder RSI must be ABOVE this (no downtrend overhead)",
+    "ctx_rsi_high": "Context: higher-frame Wilder RSI must be BELOW this (no uptrend overhead)",
+    "rsi_oversold": "Setup: Wilder RSI at or below this creates a long candidate (classic 30)",
+    "rsi_overbought": "Setup: Wilder RSI at or above this creates a short candidate (classic 70)",
+    "rsi_extreme_floor": "Setup: RSI below this is exhaustion — more likely information, no trade",
+    "rsi_extreme_ceiling": "Setup: RSI above this is exhaustion on the short side",
+    "dev_atr_min": "Setup: price must actually be displaced this many ATRs — RSI alone is not a stretch",
 }
 
 

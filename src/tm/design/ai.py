@@ -53,6 +53,20 @@ Respond with a single JSON object, no markdown fences, with exactly these keys:
 An empty patch object is a valid answer when the right move is no change."""
 
 
+_NO_KEY_HELP = (
+    "No Anthropic API key is configured. One-time setup on Windows: run "
+    "`setx ANTHROPIC_API_KEY \"sk-ant-...\"` in a terminal (key from "
+    "console.anthropic.com), then fully restart AUTO TRADE so the new environment is "
+    "inherited. The key stays in your OS user environment — never in this repository."
+)
+
+
+def _has_credentials() -> bool:
+    import os
+
+    return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+
+
 def status() -> dict[str, Any]:
     """Whether the collaborator can run, without spending a request to find out."""
     try:
@@ -62,18 +76,12 @@ def status() -> dict[str, Any]:
             "available": False,
             "reason": "The anthropic Python SDK is not installed (pip install anthropic).",
         }
-    import os
-
-    key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+    if not _has_credentials():
+        return {"available": False, "reason": _NO_KEY_HELP}
     return {
         "available": True,
         "model": MODEL,
-        "credentials_hint": (
-            "API key found in the environment." if key else
-            "No ANTHROPIC_API_KEY in the environment; the SDK will try an `ant auth login` "
-            "profile. If the first request fails with an authentication error, set the key in "
-            "the environment that launches the terminal."
-        ),
+        "credentials_hint": "API key found in the environment.",
     }
 
 
@@ -104,6 +112,9 @@ def propose(draft_id: str, request: str) -> dict[str, Any]:
     except ImportError:
         return {"ok": False, "error": "The anthropic SDK is not installed (pip install anthropic)."}
 
+    if not _has_credentials():
+        return {"ok": False, "error": _NO_KEY_HELP}
+
     try:
         client = anthropic.Anthropic()
         resp = client.with_options(timeout=120.0).messages.create(
@@ -113,17 +124,13 @@ def propose(draft_id: str, request: str) -> dict[str, Any]:
             messages=[{"role": "user", "content": json.dumps(payload, indent=1)}],
         )
     except anthropic.AuthenticationError:
-        return {
-            "ok": False,
-            "error": (
-                "No usable Anthropic credentials. Set ANTHROPIC_API_KEY in the environment "
-                "that launches AUTO TRADE, or run `ant auth login` once."
-            ),
-        }
+        return {"ok": False, "error": "The configured API key was rejected. " + _NO_KEY_HELP}
     except anthropic.APIConnectionError:
         return {"ok": False, "error": "Could not reach the Anthropic API (network)."}
     except anthropic.APIStatusError as e:
         return {"ok": False, "error": f"API error {e.status_code}: {e.message}"}
+    except Exception as e:  # a surprise must degrade to an honest message, never a 500
+        return {"ok": False, "error": f"Collaborator failed: {type(e).__name__}: {e}"}
 
     if resp.stop_reason == "refusal":
         return {"ok": False, "error": "The model declined this request."}
