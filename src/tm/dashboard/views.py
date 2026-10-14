@@ -488,6 +488,317 @@ _REPLAY_SNIPPET = (
 
 
 # ---------------------------------------------------------------------------
+# Application shell: environment, entry permission, service states, deadlines.
+# AUTO_TRADE_SPEC sections 4.1, 4.2 and 13. Everything here is computed
+# server-side; the environment badge is never a UI toggle.
+# ---------------------------------------------------------------------------
+
+
+def _friday_boundary() -> dict[str, Any]:
+    """The proposed Friday exit-only boundary: 00:00 Friday, America/Denver.
+
+    PROPOSED and UNCONFIRMED, per spec section 3. The civil-time boundary is a live
+    configuration gate; until the operator confirms it, this is display material only and the
+    exit-only window it implies is advisory. The weekend interval (Friday 00:00 through Sunday)
+    is treated as inside the proposed window because the spec forbids automatic Sunday resume
+    until the week boundary is confirmed.
+    """
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    tz = ZoneInfo("America/Denver")
+    now = datetime.now(tz)
+    in_window = now.weekday() >= 4  # Fri, Sat, Sun under the proposed policy
+    days_ahead = (4 - now.weekday()) % 7
+    boundary = (now + timedelta(days=days_ahead)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    if boundary <= now:
+        boundary += timedelta(days=7)
+    return {
+        "label": "Friday exit-only boundary",
+        "policy": "00:00 Friday, America/Denver",
+        "confirmed": False,
+        "in_window": in_window,
+        "next_boundary_local": boundary.strftime("%Y-%m-%d %H:%M %Z"),
+        "next_boundary_utc": boundary.astimezone(ZoneInfo("UTC")).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
+        "note": (
+            "Proposed, unconfirmed (readiness item). Entry permission is already BLOCKED for "
+            "harder reasons; this banner is scheduling context, not the active gate."
+        ),
+    }
+
+
+#: The socket probe can take its full 1.5s timeout when nothing listens. Cached briefly so the
+#: operations strip does not add that to every state fetch; staleness is bounded and visible
+#: (snapshot age is in the footer).
+_PROBE_CACHE: dict[str, Any] = {"t": 0.0, "broker": None, "ok": False}
+_PROBE_TTL_SEC = 10.0
+
+
+def _broker_probe_cached(CX) -> tuple[dict[str, Any], bool]:
+    import time
+
+    now = time.monotonic()
+    if _PROBE_CACHE["broker"] is not None and now - _PROBE_CACHE["t"] < _PROBE_TTL_SEC:
+        return _PROBE_CACHE["broker"], _PROBE_CACHE["ok"]
+    try:
+        st = CX.status()
+        broker = {"state": "ok" if st.socket_open else "down", "detail": st.probe_detail}
+        ok = st.socket_open
+    except Exception as e:  # defensive: the strip must still render
+        broker, ok = {"state": "unknown", "detail": f"probe failed: {e}"}, False
+    _PROBE_CACHE.update(t=now, broker=broker, ok=ok)
+    return broker, ok
+
+
+def shell_payload() -> dict[str, Any]:
+    """Header, operations strip and footer state.
+
+    The environment is DEMO because no order-transmission code path exists anywhere in the
+    repository — the strongest form of the spec's requirement that DEMO be technically
+    incapable of transmitting a broker order. It becomes PAPER/LIVE only when an execution
+    adapter exists and is explicitly configured, never from a viewing toggle.
+    """
+    from tm.exec import connection as CX
+
+    reg = I.registry()
+    n_verified = sum(1 for i in reg.values() if i.spec_verified)
+    broker, broker_ok = _broker_probe_cached(CX)
+
+    entry_reasons: list[str] = []
+    if n_verified < len(reg):
+        entry_reasons.append(
+            f"contract specs unverified ({len(reg) - n_verified} of {len(reg)})"
+        )
+    if not broker_ok:
+        entry_reasons.append("no broker session")
+    entry_reasons.append("no strategy holds an approved deployment")
+
+    run = run_payload()
+    engine_running = bool(run.get("present")) and not run.get("finished") and not run.get("halted")
+
+    return {
+        "product": "AUTO TRADE",
+        "environment": "DEMO",
+        "environment_reason": (
+            "No order-transmission code path exists. PAPER/LIVE require an execution adapter "
+            "and explicit configuration; the badge is computed server-side, never a UI toggle."
+        ),
+        "account_alias": ledger_root().name or "local ledger",
+        "approvals_pending": 0,
+        "approvals_note": "Approval registry not built (Phase 3). None pending.",
+        "services": {
+            "broker": broker,
+            "market_data": {
+                "state": "unconfigured",
+                "detail": "No live data entitlement. Stored/synthetic bars only, labelled as such.",
+            },
+            "execution": {
+                "state": "absent",
+                "detail": "No execution coordinator exists. DEMO cannot transmit an order.",
+            },
+            "risk": {
+                "state": "ok",
+                "detail": "Deterministic checkers and sizing gates active in-process.",
+            },
+            "claude": {
+                "state": "unconfigured",
+                "detail": "Runtime agent not integrated. Research runs only as development-time tooling.",
+            },
+            "engine": {
+                "state": "running" if engine_running else "idle",
+                "detail": "Simulated engine loop." if engine_running else "No simulation running.",
+            },
+        },
+        "entry_mode": {
+            "state": "BLOCKED",
+            "reasons": entry_reasons,
+        },
+        "friday": _friday_boundary(),
+        "version": "phase1-auto-trade",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Production Readiness. AUTO_TRADE_SPEC section 3: the decisions that must not
+# be silently invented. States are distinct on purpose: unknown, unconfigured,
+# unverified, failed and conflict are different things, and none means approved.
+# ---------------------------------------------------------------------------
+
+
+def readiness_payload() -> dict[str, Any]:
+    from tm.exec import connection as CX
+
+    reg = I.registry()
+    n_verified = sum(1 for i in reg.values() if i.spec_verified)
+
+    items: list[dict[str, Any]] = [
+        {
+            "key": "friday_boundary",
+            "label": "Friday exit-only boundary",
+            "state": "proposed",
+            "value": "00:00 Friday, America/Denver",
+            "detail": (
+                "Displayed per spec; requires explicit confirmation of the civil-time boundary. "
+                "The exchange trade date is not an accepted substitute."
+            ),
+            "blocks": "Automated schedule enforcement",
+        },
+        {
+            "key": "weekly_flatten",
+            "label": "Weekly flatten deadline",
+            "state": "proposed",
+            "value": "60 min before each instrument's final weekly session close",
+            "detail": (
+                "Buffer unconfirmed. Holidays, early closes, expiries and broker restrictions "
+                "must be evaluated per contract calendar, not assumed from an ordinary Friday."
+            ),
+            "blocks": "Weekend shutdown automation",
+        },
+        {
+            "key": "weekly_restart",
+            "label": "Weekly restart",
+            "state": "unconfigured",
+            "value": "No new exposure Saturday or Sunday (prototype policy)",
+            "detail": (
+                "Whether Sunday evening counts as the following trading week is unresolved. "
+                "No automatic Sunday resume until it is."
+            ),
+            "blocks": "Automatic week-start entries",
+        },
+        {
+            "key": "capital_accounting",
+            "label": "Capital accounting",
+            "state": "conflict",
+            "value": "Spec R13: 5% pool / 95% reserve vs mandate: 25% deployment / 75% reserve",
+            "detail": (
+                "Recorded as doctrine conflict C4. The mandate stands unchanged until the "
+                "operator defines which capital measure each percentage constrains and records "
+                "a dated doctrine entry (H12). No daily reset or growth rule may restore losses "
+                "from reserve."
+            ),
+            "blocks": "Live capital configuration",
+        },
+        {
+            "key": "universe_emphasis",
+            "label": "Instrument universe emphasis",
+            "state": "conflict",
+            "value": "Spec R09 commodities/indexes vs existing crypto/FX trend scope",
+            "detail": (
+                "Recorded as doctrine conflict C5. Eligibility stays per-contract and "
+                "data-driven; no instrument is eligible by asset class."
+            ),
+            "blocks": "Sleeve scoping decisions",
+        },
+        {
+            "key": "risk_objective",
+            "label": "Risk objective and operating envelope",
+            "state": "unconfigured",
+            "value": "Not proposed yet",
+            "detail": (
+                "AI proposes a documented objective with validation evidence (Phase 3+); the "
+                "operator accepts it with deployment. Unset thresholds block live risk-taking."
+            ),
+            "blocks": "Live risk-taking",
+        },
+        {
+            "key": "contract_specs",
+            "label": "Contract specifications",
+            "state": "unverified" if n_verified < len(reg) else "ok",
+            "value": f"{n_verified} of {len(reg)} verified against IBKR",
+            "detail": (
+                "Every spec in config/instruments.csv is a baseline typed from documentation, "
+                "not an authority. Reconcile against reqContractDetails."
+            ),
+            "blocks": "All trading (hard gate)",
+        },
+        {
+            "key": "historical_data",
+            "label": "Five-year historical coverage",
+            "state": "unconfigured",
+            "value": "No external historical provider",
+            "detail": (
+                "IBKR's API does not supply expired futures data older than ~2 years from "
+                "expiration, so it cannot be the five-year archive. Provider, entitlement and "
+                "spending ceiling are unapproved; nothing is purchased during implementation."
+            ),
+            "blocks": "Five-year validation evidence (spec section 10)",
+        },
+        {
+            "key": "email_alerts",
+            "label": "Critical email alerts",
+            "state": "unconfigured",
+            "value": "No recipient, provider or credentials",
+            "detail": (
+                "Adapter is a build task; delivery configuration is a setup task. Email is "
+                "never the risk-control mechanism. Nothing sends during implementation."
+            ),
+            "blocks": "External alerting",
+        },
+        {
+            "key": "account_scope",
+            "label": "Account scope",
+            "state": "unconfigured",
+            "value": "No IBKR account selected",
+            "detail": (
+                "The exact account, and authority over external/manual holdings relevant to "
+                "the no-weekend rule, must be confirmed. Unrelated holdings are never adopted "
+                "silently."
+            ),
+            "blocks": "Any broker session",
+        },
+        {
+            "key": "protection_manager",
+            "label": "Independent protection manager",
+            "state": "absent",
+            "value": "Not built (watchdog module pending)",
+            "detail": (
+                "Open positions require independently maintained protective exits if the AI "
+                "layer dies. Until built, no position may exist, which the entry gates already "
+                "enforce."
+            ),
+            "blocks": "Any open position",
+        },
+        {
+            "key": "packaging",
+            "label": "Application packaging",
+            "state": "ok",
+            "value": "Local browser terminal, loopback-only, token-authenticated",
+            "detail": (
+                "Per ADR-1 the working stack is preserved. A native wrapper is an architecture "
+                "decision after audit, not a rewrite trigger."
+            ),
+            "blocks": "Nothing",
+        },
+    ]
+
+    try:
+        st = CX.status()
+        preconditions = [
+            {"key": p.key, "label": p.label, "satisfied": p.satisfied, "detail": p.detail}
+            for p in st.preconditions
+        ]
+    except Exception:  # pragma: no cover
+        preconditions = []
+
+    n_open = sum(1 for i in items if i["state"] != "ok")
+    return {
+        "items": items,
+        "n_open": n_open,
+        "n_total": len(items),
+        "preconditions": preconditions,
+        "summary": (
+            f"{n_open} of {len(items)} readiness items unresolved. Research, test fixtures, "
+            "read-only integration and interface work proceed regardless; the affected live "
+            "functionality stays blocked."
+        ),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Admin and connections
 # ---------------------------------------------------------------------------
 

@@ -1,0 +1,94 @@
+/* AUTO TRADE design tokens — AUTO_TRADE_SPEC.md section 6.2 / 6.3.
+ *
+ * Dark terminal is the default (bare :root). A light theme remains available behind
+ * [data-theme="light"] so the pre-refactor preference keeps working; the spec's visual
+ * character is the dark set.
+ *
+ * Loaded BEFORE style.css, which maps the legacy variable names (--surface-1, --plane,
+ * --series-*, --grid, --axis, --good, --critical, ...) onto these tokens so the hand-built
+ * SVG charts and existing panel styles inherit the terminal palette without edits.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* surfaces */
+  --surface-app: #0B1016;
+  --surface-panel: #121A24;
+  --surface-raised: #182331;
+  --surface-hover: #203044;
+
+  /* boundaries */
+  --border-subtle: #2C3B4D;
+  --border-control: #71849A;
+
+  /* text */
+  --text-primary: #E8EEF6;
+  --text-secondary: #B5C2D2;
+  --text-muted: #94A6BC;
+
+  /* semantics */
+  --accent: #78A9FF;
+  --positive: #54D6AF;
+  --negative: #FF929A;
+  --warning: #F0C36A;
+  --research: #C0A7FF;
+  --on-accent: #08111F;
+
+  --hairline: rgba(232, 238, 246, 0.08);
+
+  /* type scale (spec 6.3) */
+  --fs-meta: 12px;
+  --fs-grid: 13px;
+  --fs-body: 14px;
+  --fs-panel-title: 16px;
+  --fs-page-title: 20px;
+  --fs-key-metric: 24px;
+
+  --font-ui: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+
+  /* spacing and shape */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --radius-control: 4px;
+  --radius-panel: 6px;
+  --radius-dialog: 8px;
+
+  /* shell dimensions (spec 4.1) */
+  --h-header: 44px;
+  --h-opsstrip: 28px;
+  --h-footer: 24px;
+  --h-panel-header: 36px;
+  --row-compact: 30px;
+  --control-h: 32px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --surface-app: #f3f5f8;
+  --surface-panel: #ffffff;
+  --surface-raised: #eef1f5;
+  --surface-hover: #e3e9f0;
+
+  --border-subtle: #d8dee6;
+  --border-control: #8795a7;
+
+  --text-primary: #16202c;
+  --text-secondary: #45535f;
+  --text-muted: #65758a;
+
+  --accent: #2a66c0;
+  --positive: #0f8f68;
+  --negative: #c03540;
+  --warning: #8f6400;
+  --research: #6d4fc3;
+  --on-accent: #ffffff;
+
+  --hairline: rgba(22, 32, 44, 0.12);
+}

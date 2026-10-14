@@ -358,6 +358,36 @@ def test_universe_payload_marks_the_247_instruments_and_stop_support():
     assert all(v["spec_verified"] is False for v in uni.values())
 
 
+def test_shell_payload_is_demo_and_entry_blocked():
+    """AUTO_TRADE_SPEC 4.2: the environment label is computed, never a toggle, and DEMO must be
+    technically incapable of transmitting an order. With no broker adapter and unverified specs
+    the entry mode must be BLOCKED with named reasons."""
+    s = build_state()
+    sh = s["shell"]
+    assert sh["environment"] == "DEMO"
+    assert sh["entry_mode"]["state"] == "BLOCKED"
+    assert any("spec" in r for r in sh["entry_mode"]["reasons"])
+    assert sh["services"]["execution"]["state"] == "absent"
+    # The proposed Friday boundary is display material and must say it is unconfirmed.
+    assert sh["friday"]["confirmed"] is False
+    assert "America/Denver" in sh["friday"]["policy"]
+
+
+def test_readiness_items_distinguish_states_and_record_the_capital_conflict():
+    """Spec section 3: unknown, unconfigured, unverified, conflict are different states and
+    none means approved. The R13-vs-mandate conflict (doctrine C4) must be visible."""
+    from tm.dashboard.views import readiness_payload
+
+    r = readiness_payload()
+    states = {i["key"]: i["state"] for i in r["items"]}
+    assert states["capital_accounting"] == "conflict"
+    assert states["contract_specs"] == "unverified"
+    assert states["friday_boundary"] == "proposed"
+    assert r["n_open"] >= 8, "nearly everything must read as unresolved today"
+    cap = next(i for i in r["items"] if i["key"] == "capital_accounting")
+    assert "C4" in cap["detail"]
+
+
 def test_demo_rows_are_flagged_in_the_payload():
     add(action=Action.NO_TRADE, symbol="MES", code_version="SYNTHETIC-DEMO")
     s = build_state()

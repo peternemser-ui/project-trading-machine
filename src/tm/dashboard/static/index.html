@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Trading Machine</title>
+<title>AUTO TRADE</title>
+<link rel="stylesheet" href="design-tokens.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="views.css">
 </head>
-<body data-palette="#2a78d6,#eb6834,#1baf7a">
+<body>
 
 <div id="demo-banner" class="banner" hidden>
   <strong>Synthetic demo data.</strong>
@@ -16,191 +17,181 @@
   Nothing on this page is a backtest result or evidence of anything.
 </div>
 
-<header class="topbar">
-  <div class="topbar-id">
+<div id="friday-banner" class="banner exit-only" hidden>
+  <strong>EXIT ONLY (proposed policy, unconfirmed).</strong>
+  <span id="friday-detail"></span>
+</div>
+
+<!-- ===================== global header (44px) ===================== -->
+<header class="appshell" role="banner">
+  <div class="shell-brand">
     <span class="mark" aria-hidden="true"></span>
-    <h1>Trading machine</h1>
-    <span class="scope">local only &middot; <span id="ledger-root">&mdash;</span></span>
+    <h1>AUTO TRADE</h1>
+    <span id="env-badge" class="env-badge demo" title="">DEMO</span>
+    <span id="account-alias" class="scope">&mdash;</span>
   </div>
-  <nav class="tabs" role="tablist" aria-label="Views">
-    <button class="tab is-on" role="tab" data-view="measure" aria-selected="true">Measure</button>
-    <button class="tab" role="tab" data-view="desk" aria-selected="false">Trade desk</button>
-    <button class="tab" role="tab" data-view="lab" aria-selected="false">Test lab</button>
-    <button class="tab" role="tab" data-view="admin" aria-selected="false">Admin</button>
+  <nav class="tabs" role="tablist" aria-label="Workspaces">
+    <button class="tab is-on" role="tab" data-view="command" aria-selected="true">Command Center</button>
+    <button class="tab" role="tab" data-view="desk" aria-selected="false">Trading Desk</button>
+    <button class="tab" role="tab" data-view="lab" aria-selected="false">Strategy Lab</button>
+    <button class="tab" role="tab" data-view="design" aria-selected="false">Design Center</button>
   </nav>
   <div class="topbar-actions">
+    <button id="palette-open" type="button" class="btn-quiet" title="Command palette (Ctrl+K)">Ctrl+K</button>
+    <button id="approvals-chip" type="button" class="btn-quiet chipbtn" title="">Approvals: 0</button>
+    <button id="pause-btn" type="button" class="btn pause" title="">Pause entries</button>
     <span id="stamp" class="stamp">&mdash;</span>
     <button id="theme" type="button" class="btn-quiet" aria-label="Switch theme">Theme</button>
     <button id="refresh" type="button" class="btn">Refresh</button>
   </div>
 </header>
 
-<div class="shell view" id="view-measure">
+<!-- ===================== operations strip (28px) ===================== -->
+<div id="opsstrip" class="opsstrip" role="status" aria-label="Service health and entry permission"></div>
 
-  <!-- ===================== annunciator rail ===================== -->
-  <aside class="rail" aria-labelledby="rail-h">
-    <h2 id="rail-h" class="rail-title">System state</h2>
-    <p class="rail-note">Each of these is either right or it is not. Nothing here needs interpreting.</p>
-    <ul id="annunciators" class="annun"></ul>
+<!-- ===================== COMMAND CENTER ===================== -->
+<div class="view" id="view-command">
 
-    <h2 class="rail-title">Capital envelope</h2>
-    <p class="rail-note">Two separate numbers. One governs loss, one governs exposure.</p>
-    <div id="capital" class="capital"></div>
-  </aside>
+  <!-- summary strip -->
+  <div id="summary-strip" class="summary-strip" aria-label="Account and pool summary"></div>
 
-  <!-- ===================== evidence column ===================== -->
-  <main class="main">
+  <div class="shell">
+    <!-- attention rail -->
+    <aside class="rail" aria-labelledby="rail-h">
+      <h2 id="rail-h" class="rail-title">Attention</h2>
+      <p class="rail-note">Blocking states first. Acknowledging an item never fixes it; critical items stay until resolved.</p>
+      <ul id="annunciators" class="annun"></ul>
 
-    <!-- live run -->
-    <section class="panel" id="run-panel" aria-labelledby="run-h">
-      <h2 id="run-h">Simulation run</h2>
-      <p class="sub" id="run-sub"></p>
-      <div id="run-body"></div>
-      <div id="run-recent" class="table-wrap"></div>
-    </section>
+      <h2 class="rail-title">Capital &amp; risk</h2>
+      <p class="rail-note">The mandate's numbers. Two separate figures: one governs loss, one governs exposure. The spec's 5%-pool policy is an unresolved readiness item (C4), not these numbers.</p>
+      <div id="capital" class="capital"></div>
+    </aside>
 
-    <!-- hero: calibration -->
-    <section class="panel hero" aria-labelledby="hero-h">
-      <div class="hero-head">
-        <h2 id="hero-h" class="hero-q">Does your 0.70 mean 70%?</h2>
-        <p id="hero-sub" class="hero-sub">
-          The primary scoring channel. Realised profit is a delayed, noisy and misleading
-          per-decision label, so it is not the headline here.
+    <!-- production evidence column -->
+    <main class="main">
+
+      <!-- engine / AI activity -->
+      <section class="panel" id="run-panel" aria-labelledby="run-h">
+        <h2 id="run-h">Engine activity</h2>
+        <p class="sub" id="run-sub"></p>
+        <div id="run-body"></div>
+        <div id="run-recent" class="table-wrap"></div>
+      </section>
+
+      <!-- hero: calibration -->
+      <section class="panel hero" aria-labelledby="hero-h">
+        <div class="hero-head">
+          <h2 id="hero-h" class="hero-q">Does your 0.70 mean 70%?</h2>
+          <p id="hero-sub" class="hero-sub">
+            The primary scoring channel. Realised profit is a delayed, noisy and misleading
+            per-decision label, so it is not the headline here.
+          </p>
+        </div>
+        <div id="hero-empty" class="empty" hidden></div>
+        <div id="hero-body" class="hero-body" hidden>
+          <figure class="chart-fig">
+            <div id="reliability" class="chart" role="img"></div>
+            <figcaption id="reliability-cap" class="cap"></figcaption>
+          </figure>
+          <div class="readout" id="cal-readout"></div>
+        </div>
+        <details class="table-toggle">
+          <summary>Probability bands as a table</summary>
+          <div id="cal-table" class="table-wrap"></div>
+        </details>
+      </section>
+
+      <!-- miss direction -->
+      <section class="panel" aria-labelledby="miss-h">
+        <h2 id="miss-h">Which way do the errors go?</h2>
+        <p class="sub">
+          Tracked as two separate columns and never netted. Taking a bad trade and skipping a good
+          one are different failures with different fixes, and only one of them shows up in the P&amp;L.
         </p>
-      </div>
-      <div id="hero-empty" class="empty" hidden></div>
-      <div id="hero-body" class="hero-body" hidden>
         <figure class="chart-fig">
-          <div id="reliability" class="chart" role="img"></div>
-          <figcaption id="reliability-cap" class="cap"></figcaption>
+          <div id="missdir" class="chart" role="img"></div>
+          <figcaption id="missdir-cap" class="cap"></figcaption>
         </figure>
-        <div class="readout" id="cal-readout"></div>
-      </div>
-      <details class="table-toggle">
-        <summary>Probability bands as a table</summary>
-        <div id="cal-table" class="table-wrap"></div>
-      </details>
-    </section>
+        <p id="miss-reading" class="reading"></p>
+      </section>
 
-    <!-- miss direction -->
-    <section class="panel" aria-labelledby="miss-h">
-      <h2 id="miss-h">Which way do the errors go?</h2>
-      <p class="sub">
-        Tracked as two separate columns and never netted. Taking a bad trade and skipping a good
-        one are different failures with different fixes, and only one of them shows up in the P&amp;L.
-      </p>
-      <figure class="chart-fig">
-        <div id="missdir" class="chart" role="img"></div>
-        <figcaption id="missdir-cap" class="cap"></figcaption>
-      </figure>
-      <p id="miss-reading" class="reading"></p>
-    </section>
-
-    <!-- gate wall -->
-    <section class="panel" aria-labelledby="gate-h">
-      <h2 id="gate-h">What the system refused</h2>
-      <p class="sub">
-        Gate-firing frequency is itself data. A gate that fires constantly means the universe or
-        the mandate is wrong, not that the gate is too strict.
-      </p>
-      <figure class="chart-fig">
-        <div id="gatewall" class="chart" role="img"></div>
-        <figcaption class="cap">Count of decisions each gate blocked. Hard stops short-circuit at triage.</figcaption>
-      </figure>
-      <div class="split">
-        <div>
-          <h3>Ruling mix</h3>
-          <div id="rulings" class="keyval"></div>
+      <!-- gate wall -->
+      <section class="panel" aria-labelledby="gate-h">
+        <h2 id="gate-h">What the system refused</h2>
+        <p class="sub">
+          Gate-firing frequency is itself data. A gate that fires constantly means the universe or
+          the mandate is wrong, not that the gate is too strict.
+        </p>
+        <figure class="chart-fig">
+          <div id="gatewall" class="chart" role="img"></div>
+          <figcaption class="cap">Count of decisions each gate blocked. Hard stops short-circuit at triage.</figcaption>
+        </figure>
+        <div class="split">
+          <div>
+            <h3>Ruling mix</h3>
+            <div id="rulings" class="keyval"></div>
+          </div>
+          <div>
+            <h3>Action mix</h3>
+            <div id="actions" class="keyval"></div>
+          </div>
         </div>
-        <div>
-          <h3>Action mix</h3>
-          <div id="actions" class="keyval"></div>
+      </section>
+
+      <!-- outcomes, aggregated only -->
+      <section class="panel" aria-labelledby="out-h">
+        <h2 id="out-h">Equity and drawdown, in aggregate (pool-denominated R)</h2>
+        <p class="sub">
+          Deliberately placed below calibration and never shown per decision. A good decision can
+          lose and a reckless one can win; grading single decisions by result teaches the wrong
+          lesson with the authority of money.
+        </p>
+        <div class="readout" id="out-readout"></div>
+        <div class="split">
+          <figure class="chart-fig">
+            <div id="equity" class="chart" role="img"></div>
+            <figcaption class="cap">Cumulative R across resolved trades, in sequence.</figcaption>
+          </figure>
+          <figure class="chart-fig">
+            <div id="rdist" class="chart" role="img"></div>
+            <figcaption class="cap">Distribution of realised R. Watch the left tail, not the hit rate.</figcaption>
+          </figure>
         </div>
-      </div>
-    </section>
+        <p id="out-reading" class="reading"></p>
+      </section>
 
-    <!-- decisions -->
-    <section class="panel" aria-labelledby="dec-h">
-      <h2 id="dec-h">Decisions</h2>
-      <p class="sub">
-        Every ruling, including every no-trade. Select a row to open its decision card.
-      </p>
-      <div class="filters" role="group" aria-label="Filter decisions">
-        <label>Action
-          <select id="f-action"><option value="">all</option></select>
-        </label>
-        <label>Playbook
-          <select id="f-playbook"><option value="">all</option></select>
-        </label>
-        <label>Symbol
-          <select id="f-symbol"><option value="">all</option></select>
-        </label>
-        <label class="check">
-          <input type="checkbox" id="f-flagged"> Flagged only
-        </label>
-        <span id="f-count" class="f-count"></span>
-      </div>
-      <div id="decisions" class="table-wrap tall"></div>
-    </section>
+      <!-- decision history blotter -->
+      <section class="panel" aria-labelledby="dec-h">
+        <h2 id="dec-h">Decision history</h2>
+        <p class="sub">
+          Every ruling, including every no-trade. Select a row to open its decision card.
+          Positions, orders and fills blotters appear with the broker integration (Phase 2);
+          an absent blotter is shown as absent, never as confirmed-flat.
+        </p>
+        <div class="filters" role="group" aria-label="Filter decisions">
+          <label>Action
+            <select id="f-action"><option value="">all</option></select>
+          </label>
+          <label>Playbook
+            <select id="f-playbook"><option value="">all</option></select>
+          </label>
+          <label>Symbol
+            <select id="f-symbol"><option value="">all</option></select>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="f-flagged"> Flagged only
+          </label>
+          <span id="f-count" class="f-count"></span>
+        </div>
+        <div id="decisions" class="table-wrap tall"></div>
+      </section>
 
-    <!-- outcomes, aggregated only -->
-    <section class="panel" aria-labelledby="out-h">
-      <h2 id="out-h">Realised outcome, in aggregate</h2>
-      <p class="sub">
-        Deliberately placed below calibration and never shown per decision. A good decision can
-        lose and a reckless one can win; grading single decisions by result teaches the wrong
-        lesson with the authority of money.
-      </p>
-      <div class="readout" id="out-readout"></div>
-      <div class="split">
-        <figure class="chart-fig">
-          <div id="equity" class="chart" role="img"></div>
-          <figcaption class="cap">Cumulative R across resolved trades, in sequence.</figcaption>
-        </figure>
-        <figure class="chart-fig">
-          <div id="rdist" class="chart" role="img"></div>
-          <figcaption class="cap">Distribution of realised R. Watch the left tail, not the hit rate.</figcaption>
-        </figure>
-      </div>
-      <p id="out-reading" class="reading"></p>
-    </section>
-
-    <!-- validation -->
-    <section class="panel" aria-labelledby="val-h">
-      <h2 id="val-h">Validation and search cost</h2>
-      <p class="sub">
-        Every parameter set ever evaluated is counted, including abandoned ones. That count raises
-        the Deflated Sharpe bar a playbook must clear, so looking harder provably costs more.
-      </p>
-      <div id="validation" class="table-wrap"></div>
-      <div id="holdout" class="holdout"></div>
-    </section>
-
-    <!-- chase -->
-    <section class="panel" aria-labelledby="chase-h">
-      <h2 id="chase-h">Owed a label</h2>
-      <p class="sub">
-        Decisions whose falsifier or counterfactual has not been adjudicated. Without this list
-        the ledger quietly stops being filled in and the track record becomes opinion again.
-      </p>
-      <div id="chase" class="table-wrap"></div>
-    </section>
-
-    <!-- universe -->
-    <section class="panel" aria-labelledby="uni-h">
-      <h2 id="uni-h">Universe</h2>
-      <p class="sub">
-        Session state now, and whether one position is even affordable at the current risk budget.
-        Only four instruments are genuinely open 24/7.
-      </p>
-      <div id="universe" class="table-wrap"></div>
-    </section>
-
-  </main>
+    </main>
+  </div>
 </div>
 
-<!-- ===================== TRADE DESK ===================== -->
-<div class="shell one-col view" id="view-desk" hidden>
+<!-- ===================== TRADING DESK ===================== -->
+<div class="view one-col" id="view-desk" hidden>
   <main class="main">
     <section class="panel" aria-labelledby="desk-h">
       <h2 id="desk-h">How a trade gets made</h2>
@@ -247,8 +238,8 @@
     <section class="panel" aria-labelledby="dt-h">
       <h2 id="dt-h">The ticket and its four-part exit</h2>
       <p class="sub">
-        No order transmits without all four parts (hard rule H2). This is where your "every trade
-        must have an exit strategy" requirement stops being a preference.
+        No order transmits without all four parts (hard rule H2). There is no live order path:
+        this ticket is the preview contract an eventual order coordinator must honour.
       </p>
       <div id="d-ticket"></div>
     </section>
@@ -265,11 +256,41 @@
   </main>
 </div>
 
-<!-- ===================== TEST LAB ===================== -->
-<div class="shell one-col view" id="view-lab" hidden>
+<!-- ===================== STRATEGY LAB ===================== -->
+<div class="view one-col" id="view-lab" hidden>
   <main class="main">
+    <section class="panel" aria-labelledby="val-h">
+      <h2 id="val-h">Validation and search cost</h2>
+      <p class="sub">
+        Every parameter set ever evaluated is counted, including abandoned ones. That count raises
+        the Deflated Sharpe bar a playbook must clear, so looking harder provably costs more.
+        Five-year evidence packages (spec &sect;10) require an external historical provider —
+        an open readiness item.
+      </p>
+      <div id="validation" class="table-wrap"></div>
+      <div id="holdout" class="holdout"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="chase-h">
+      <h2 id="chase-h">Owed a label</h2>
+      <p class="sub">
+        Decisions whose falsifier or counterfactual has not been adjudicated. Without this list
+        the ledger quietly stops being filled in and the track record becomes opinion again.
+      </p>
+      <div id="chase" class="table-wrap"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="uni-h">
+      <h2 id="uni-h">Instrument universe</h2>
+      <p class="sub">
+        Session state now, and whether one position is even affordable at the current risk budget.
+        Eligibility is recalculated from data and policy, never inferred from asset class.
+      </p>
+      <div id="universe" class="table-wrap"></div>
+    </section>
+
     <section class="panel" aria-labelledby="lab-h">
-      <h2 id="lab-h">Test lab</h2>
+      <h2 id="lab-h">Engineering tests</h2>
       <p class="sub">
         Two kinds of testing, deliberately separated. Software regression asks "does the code do
         what it says". Strategy validation asks "is this edge real". Passing the first tells you
@@ -287,8 +308,45 @@
   </main>
 </div>
 
-<!-- ===================== ADMIN ===================== -->
-<div class="shell one-col view" id="view-admin" hidden>
+<!-- ===================== DESIGN CENTER ===================== -->
+<div class="view" id="view-design" hidden>
+  <div class="shell design-shell">
+    <aside class="rail" aria-labelledby="g-tree-h">
+      <h2 id="g-tree-h" class="rail-title">Strategies</h2>
+      <p class="rail-note">One canonical, versioned specification per strategy. Drafts never become executable by being saved.</p>
+      <ul id="g-tree" class="dtree"></ul>
+    </aside>
+    <main class="main">
+      <section class="panel" aria-labelledby="g-h">
+        <div class="design-head">
+          <h2 id="g-h">&mdash;</h2>
+          <div class="viewswitch" role="tablist" aria-label="Editor views">
+            <button class="vbtn is-on" data-gview="describe" role="tab" aria-selected="true">Describe</button>
+            <button class="vbtn" data-gview="configure" role="tab" aria-selected="false">Configure</button>
+            <button class="vbtn" data-gview="visual" role="tab" aria-selected="false">Visual rules</button>
+            <button class="vbtn" data-gview="code" role="tab" aria-selected="false">Code</button>
+          </div>
+        </div>
+        <div id="g-meta" class="srcnote"></div>
+        <div id="g-describe" class="spec gview"></div>
+        <div id="g-configure" class="gview" hidden></div>
+        <div id="g-visual" class="gview" hidden></div>
+        <div id="g-code" class="gview" hidden></div>
+        <div class="design-actions">
+          <button class="btn-quiet" disabled title="Authoring is Phase 3; the editor is read-only until the canonical strategy document exists.">Save draft</button>
+          <button class="btn-quiet" disabled title="Claude authoring tools are Phase 3.">Ask Claude to revise</button>
+          <button class="btn-quiet" disabled title="Phase 3.">Show diff</button>
+          <button class="btn-quiet" disabled title="Phase 3.">Validate specification</button>
+          <button class="btn-quiet" disabled title="Phase 3.">Send to Strategy Lab</button>
+          <span class="cap">No Trade-live button exists in this editor, by specification.</span>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- ===================== SYSTEM OPERATIONS ===================== -->
+<div class="view one-col" id="view-ops" hidden>
   <main class="main">
     <section class="panel" aria-labelledby="conn-h">
       <h2 id="conn-h">Broker connection</h2>
@@ -336,6 +394,33 @@
   </main>
 </div>
 
+<!-- ===================== PRODUCTION READINESS ===================== -->
+<div class="view one-col" id="view-readiness" hidden>
+  <main class="main">
+    <section class="panel" aria-labelledby="rd-h">
+      <h2 id="rd-h">Production readiness</h2>
+      <p class="sub" id="rd-summary">
+        The decisions that must not be silently invented (spec &sect;3). Unknown, unconfigured,
+        unverified, conflict and failed are different states; none of them means approved.
+      </p>
+      <div id="rd-items" class="rdlist"></div>
+    </section>
+    <section class="panel" aria-labelledby="rdp-h">
+      <h2 id="rdp-h">First-order preconditions</h2>
+      <p class="sub">The engineering route to a first paper order, shared with System Operations.</p>
+      <div id="rd-pre"></div>
+    </section>
+  </main>
+</div>
+
+<!-- ===================== footer (24px) ===================== -->
+<footer class="appfoot" role="contentinfo">
+  <span id="foot-context">&mdash;</span>
+  <span id="foot-age">snapshot &mdash;</span>
+  <span id="foot-tz"></span>
+  <span id="foot-version"></span>
+</footer>
+
 <!-- decision card -->
 <div id="card-backdrop" class="backdrop" hidden></div>
 <aside id="card" class="card" hidden role="dialog" aria-modal="true" aria-labelledby="card-h">
@@ -345,6 +430,13 @@
   </div>
   <div id="card-body" class="card-body"></div>
 </aside>
+
+<!-- command palette -->
+<div id="palette-backdrop" class="backdrop" hidden></div>
+<div id="palette" class="palette" hidden role="dialog" aria-modal="true" aria-label="Command palette">
+  <input id="palette-input" type="text" placeholder="Go to&hellip; (workspaces and destinations; commands are typed backend calls, never raw orders)" autocomplete="off">
+  <ul id="palette-list" role="listbox"></ul>
+</div>
 
 <div id="tip" class="tip" hidden aria-hidden="true"></div>
 

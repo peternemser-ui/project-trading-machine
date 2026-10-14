@@ -20,7 +20,7 @@ dated decision with what it supersedes. It is the authority; this file is orient
 # fastapi, uvicorn and openpyxl are already present.
 # Python 3.14 (the plan said 3.12; see doctrine conflict C3).
 
-python -m pytest -q                              # 158 tests
+python -m pytest -q                              # 262 tests (261 pass, 1 env-dependent skip)
 python tools/validate.py --self-test             # validate the validator
 python tools/universe_audit.py --by-sleeve       # what is reachable at your capital
 python -m tm.features.features --symbol MES --synthetic --asof last
@@ -119,8 +119,11 @@ that is the decision where confirmation bias is most expensive.
 | Read-once holdout guard | `src/tm/validate/holdout.py` | complete |
 | Ledger: 5 CSVs, 89-column decision schema | `src/tm/ledger/` | schemas frozen |
 | Calibration scoring, 3 channels | `src/tm/ledger/score.py` | complete |
-| Operator dashboard, localhost + token | `src/tm/dashboard/` | complete |
-| Test suite | `tests/` | 158 passing |
+| AUTO TRADE terminal (4 workspaces + ops/readiness) | `src/tm/dashboard/` | complete |
+| Five deterministic checkers (H1-H15) | `src/tm/checkers/` | complete |
+| Sleeves S1/S2 + governance pipeline | `src/tm/alpha/sleeves/`, `src/tm/governance/` | complete, unvalidated |
+| Paper broker, engine loop, sim feed | `src/tm/exec/`, `src/tm/data/feed.py` | complete, sim-only |
+| Test suite | `tests/` | 262 tests, 261 passing, 1 skip |
 
 ## What is not built
 
@@ -128,13 +131,9 @@ Phase 2 onward, in dependency order:
 
 - **IBKR connectivity** (`src/tm/exec/`) — `ib_async`, contract resolution, `tools/verify_specs.py`.
   Until this runs, `spec_verified` stays `no` and nothing is tradeable. **This is the next step.**
-- **The five checkers** (`src/tm/checkers/`) — gate evaluator, blindness linter, falsifiability
-  linter, will-not-transmit ticket linter, decision-consistency checker. The doctrine names them
-  as the enforcement for rules H1-H15; until they exist those rules are `[PROSE-ONLY]`.
 - **Backtest engine** (`src/tm/backtest/`) — event-driven, sharing `features.py` and `sizing.py`
-  with live. Cost and fill models.
-- **Sleeves** (`src/tm/alpha/sleeves/`) — S1 trend, S2 mean reversion, regime router.
-- **Governance** (`src/tm/governance/`) — decision form, assumption ledger, discrimination test.
+  with live. Cost and fill models. Required for the spec's five-year evidence packages, together
+  with an external historical provider (readiness item).
 - **Watchdog** (`src/tm/watchdog/`) — synthetic stops for crypto spot, mutual deadman heartbeat.
 - **Journal export** (`journal.xlsx`) — the round-trippable commented spreadsheet.
 
@@ -154,10 +153,25 @@ deliberately the one that matters most: it is the check that the data layer is t
 
 ---
 
-## Dashboard
+## AUTO TRADE terminal (the operator dashboard)
 
-`python tools/dashboard.py` serves the operator dashboard (Module 11) and prints a URL carrying a
-session token generated fresh for that process.
+`python tools/dashboard.py` serves the terminal and prints a URL carrying a session token
+generated fresh for that process.
+
+The interface follows `AUTO_TRADE_SPEC.md` (adopted 2026-10-14; see the doctrine entry and
+`REPOSITORY_AUDIT.md` for the Phase 0 audit and feature migration map). Four primary workspaces —
+**Command Center** (`#/command`), **Trading Desk** (`#/desk`), **Strategy Lab** (`#/lab`),
+**Design Center** (`#/design`) — plus **System Operations** (`#/ops`) and **Production
+Readiness** (`#/readiness`) as utility destinations, reachable through the `Ctrl+K` palette.
+The shell is a 44 px header (product, explicit `DEMO` environment badge computed server-side,
+account alias, workspaces, safety controls), a 28 px operations strip (per-service health,
+`ENTRY BLOCKED` with named reasons, next proposed deadline), and a 24 px footer (ledger,
+snapshot age, timezone, version). Dark terminal is the default; tokens live in
+`design-tokens.css`.
+
+Two spec-versus-doctrine conflicts are deliberately unresolved and visible on the readiness
+screen rather than silently decided: C4 (spec R13's 5%/95% capital split vs the mandate's
+25%/75%) and C5 (weekend-flat, commodities/indexes emphasis vs the 24/7 crypto/FX sleeve).
 
 **Access.** Three independent checks, because the page shows position state, P&L and the whole
 decision ledger: the socket binds `127.0.0.1` only; every request's client address must be a
@@ -240,6 +254,7 @@ These are the parts that are easy to skip and expensive to add later.
    of backtest results.
 7. **Metals are unreachable** at reference equity (MGC needs about USD 70,000). The universe is
    four effective clusters, not five.
-8. **The dashboard has not been visually reviewed by its author.** The Chrome extension was not
-   connected during the build, so it was verified by test and by code review, not by looking at
-   it. Report anything that renders wrong.
+8. **The terminal has not been visually reviewed by its author.** The Chrome extension was not
+   connected during either build (checked again at the AUTO TRADE refactor), so it is verified
+   by test, endpoint smoke tests and code review, not by looking at it. Report anything that
+   renders wrong.

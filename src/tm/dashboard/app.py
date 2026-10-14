@@ -106,6 +106,12 @@ async def stylecss(request: Request) -> Response:
     return FileResponse(STATIC / "style.css", media_type="text/css")
 
 
+@app.get("/design-tokens.css")
+async def tokenscss(request: Request) -> Response:
+    _authorise(request)
+    return FileResponse(STATIC / "design-tokens.css", media_type="text/css")
+
+
 @app.get("/views.js")
 async def viewsjs(request: Request) -> Response:
     _authorise(request)
@@ -152,7 +158,10 @@ def build_state() -> dict[str, Any]:
 
     demo = any((r.get("code_version") or "") == "SYNTHETIC-DEMO" for r in rows)
 
+    from tm.dashboard import views
+
     return {
+        "shell": views.shell_payload(),
         "generated_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "ledger_root": str(ledger_root()),
         "project_root": str(project_root()),
@@ -536,3 +545,11 @@ async def admin(request: Request) -> JSONResponse:
     from tm.dashboard import views
 
     return JSONResponse(views.admin_payload())
+
+
+@app.get("/api/readiness")
+async def readiness(request: Request) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    return JSONResponse(views.readiness_payload())

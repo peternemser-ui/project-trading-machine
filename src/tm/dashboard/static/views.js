@@ -587,6 +587,153 @@ export async function initAdmin() {
   $("a-mandate").textContent = a.mandate.yaml;
 }
 
+// ---------------------------------------------------------------- design center
+
+/* The Design Center defines the system; Strategy Lab evaluates it (spec section 9).
+ * Today the canonical strategy document is the playbook spec plus the sleeve's typed
+ * parameters, both read-only. The four views edit nothing yet: authoring, drafts and
+ * diffs are Phase 3, and the view says so instead of simulating an editor. */
+
+let DESIGN_SEL = null;
+
+export async function initDesign() {
+  if (!PLAYBOOKS) PLAYBOOKS = await getJSON("/api/playbooks");
+  const tree = $("g-tree");
+  if (!tree.childNodes.length) {
+    for (const p of PLAYBOOKS.playbooks) {
+      const li = el("li");
+      const btn = el("button", { type: "button", "data-pb": p.name });
+      btn.appendChild(el("span", {}, p.name));
+      btn.appendChild(el("span", { class: "d-sub" }, `${p.sleeve} · autonomy: ${p.autonomy} · v1 (unversioned until Phase 3)`));
+      btn.addEventListener("click", () => selectDesign(p.name));
+      li.appendChild(btn);
+      tree.appendChild(li);
+    }
+    for (const b of document.querySelectorAll(".vbtn")) {
+      b.addEventListener("click", () => showGView(b.dataset.gview));
+    }
+  }
+  if (!DESIGN_SEL) selectDesign(PLAYBOOKS.playbooks[0].name);
+}
+
+function selectDesign(name) {
+  DESIGN_SEL = name;
+  for (const b of document.querySelectorAll("#g-tree button")) {
+    b.classList.toggle("is-on", b.dataset.pb === name);
+  }
+  const p = PLAYBOOKS.playbooks.find((x) => x.name === name);
+  $("g-h").textContent = p.name;
+  $("g-meta").textContent =
+    `Canonical source: ${p.spec_path}${p.spec_exists ? "" : " (MISSING)"} · sleeve ${p.sleeve} · ` +
+    "read-only. Saved drafts, versions and diffs arrive with the Phase 3 authoring layer; no " +
+    "draft is eligible for execution by being saved.";
+
+  renderMarkdown(p.spec_markdown, $("g-describe"));
+
+  const cfg = $("g-configure");
+  cfg.replaceChildren();
+  const t = el("table");
+  const thead = el("thead");
+  const hr = el("tr");
+  for (const h of ["Parameter", "Value", "Approved range"]) hr.appendChild(el("th", {}, h));
+  thead.appendChild(hr);
+  t.appendChild(thead);
+  const tb = el("tbody");
+  const rows = [
+    ["Sleeve", p.sleeve],
+    ["Context timeframe", p.context_tf],
+    ["Setup timeframe", p.setup_tf],
+    ["Trigger timeframe", p.trigger_tf],
+    ["Instrument universe", p.universe.join(", ")],
+    ["ATR stop multiple", String(p.atr_stop_multiple)],
+    ["Max hold (minutes)", String(p.max_hold_minutes)],
+    ["Autonomy stage", p.autonomy],
+  ];
+  for (const [k, v] of rows) {
+    const tr = el("tr");
+    tr.appendChild(el("td", {}, k));
+    tr.appendChild(el("td", { class: "mono" }, v));
+    tr.appendChild(el("td", {}, "Not defined — parameter envelopes are approved at deployment (Phase 3)"));
+    tb.appendChild(tr);
+  }
+  t.appendChild(tb);
+  const wrap = el("div", { class: "table-wrap" });
+  wrap.appendChild(t);
+  cfg.appendChild(wrap);
+  cfg.appendChild(el("p", { class: "cap" },
+    "Values are read from the sleeve's typed definition. In-range tuning of a live deployment " +
+    "and out-of-range rejection are runtime-policy features that require the approval registry."));
+
+  const vis = $("g-visual");
+  vis.replaceChildren();
+  const ve = el("div", { class: "empty" });
+  ve.appendChild(el("strong", {}, "Visual rule graph: not built."));
+  ve.appendChild(el("div", {},
+    "The spec requires typed nodes (instrument selector, timeframe, indicator, condition, " +
+    "AND/OR grouping, entry intent, sizing, stop/trail, exit, schedule filter, risk constraint) " +
+    "over the same canonical document the other views read. Until that exists this tab is " +
+    "honest about its absence rather than showing a drawing that enforces nothing. The " +
+    "conditions this strategy actually tests are visible per-bar on the Trading Desk."));
+  vis.appendChild(ve);
+
+  const code = $("g-code");
+  code.className = "gview codeview";
+  code.textContent =
+    `# Code view (read-only pointer)\n` +
+    `# The executable implementation of ${p.name} lives in:\n` +
+    `#   src/tm/alpha/sleeves/  (typed sleeve definition: conditions, tiers, exits)\n` +
+    `#   ${p.spec_path}  (mechanism specification, shown in Describe)\n` +
+    `#\n` +
+    `# Inline source display requires a read-only source endpoint; it is not faked here.\n` +
+    `# Unsupported custom code would appear as a labelled custom-code node with its own\n` +
+    `# tests and a code-only editing boundary (spec 9.3).`;
+}
+
+function showGView(name) {
+  for (const b of document.querySelectorAll(".vbtn")) {
+    const on = b.dataset.gview === name;
+    b.classList.toggle("is-on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  }
+  for (const v of ["describe", "configure", "visual", "code"]) {
+    $("g-" + v).hidden = v !== name;
+  }
+}
+
+// ---------------------------------------------------------------- readiness
+
+export async function initReadiness() {
+  const d = await getJSON("/api/readiness");
+  $("rd-summary").textContent = d.summary +
+    " Unknown, unconfigured, unverified, conflict and failed are different states; none of them means approved.";
+
+  const mount = $("rd-items");
+  mount.replaceChildren();
+  for (const it of d.items) {
+    const row = el("div", { class: "rd" });
+    row.appendChild(el("span", { class: "rd-state " + it.state }, it.state));
+    const body = el("div");
+    body.appendChild(el("div", { class: "rd-label" }, it.label));
+    body.appendChild(el("div", { class: "rd-value" }, it.value));
+    row.appendChild(body);
+    row.appendChild(el("div", { class: "rd-detail" }, it.detail));
+    row.appendChild(el("div", { class: "rd-blocks" }, "Blocks: " + it.blocks));
+    mount.appendChild(row);
+  }
+
+  const pre = $("rd-pre");
+  pre.replaceChildren();
+  const list = el("div", { class: "prelist" });
+  for (const p of d.preconditions) {
+    const row = el("div", { class: "pr" });
+    row.appendChild(el("div", { class: "p-mark " + (p.satisfied ? "yes" : "no") }, p.satisfied ? "yes" : "no"));
+    row.appendChild(el("div", { class: "p-label" }, p.label));
+    row.appendChild(el("div", { class: "p-detail" }, p.detail));
+    list.appendChild(row);
+  }
+  pre.appendChild(list);
+}
+
 // ---------------------------------------------------------------- live run
 
 /* Renders the engine's run state. Polls while a run is in progress and stops once it finishes,
@@ -720,4 +867,4 @@ function barChartSimple(mount, items) {
   mount.appendChild(svgEl);
 }
 
-window.TM.views = { initDesk, initLab, initAdmin, initRun };
+window.TM.views = { initDesk, initLab, initAdmin, initRun, initDesign, initReadiness };

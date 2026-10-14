@@ -1,0 +1,1258 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AUTO TRADE | Build specification v1.0</title><style>
+:root{color-scheme:dark;--bg:#0B1016;--panel:#121A24;--raised:#182331;--line:#2C3B4D;--text:#E8EEF6;--sub:#B5C2D2;--muted:#94A6BC;--accent:#78A9FF}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:32px}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 "Segoe UI",system-ui,sans-serif}
+.side{position:fixed;inset:0 auto 0 0;width:286px;background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:28px 20px}
+.brand{font-size:19px;letter-spacing:.08em;font-weight:700}.edition{color:var(--muted);font-size:12px;margin:5px 0 22px}
+nav{display:grid;gap:3px}nav a{display:block;text-decoration:none;color:var(--sub);font-size:12px;line-height:1.45;padding:6px 8px;border-radius:4px}nav a:hover,nav a:focus-visible{color:var(--text);background:var(--raised)}
+main{margin-left:286px;max-width:1530px;padding:42px 56px 96px}article{max-width:1110px;margin:auto}
+h1{font-size:38px;line-height:1.15;margin:8px 0 12px;letter-spacing:.025em}h2{font-size:24px;line-height:1.25;margin:45px 0 18px;scroll-margin-top:24px}h3{font-size:18px;line-height:1.35;margin:30px 0 12px}p{margin:12px 0}a{color:var(--accent)}strong{font-weight:650}hr{border:0;border-top:1px solid var(--line);margin:34px 0}ul,ol{padding-left:24px}li{margin:6px 0}
+.table-wrap{width:100%;overflow-x:auto;margin:20px 0;border:1px solid var(--line);border-radius:6px}table{border-collapse:collapse;width:100%;font-size:13px;line-height:1.55}th,td{padding:11px 13px;vertical-align:top;text-align:left;border-bottom:1px solid var(--line)}th{background:var(--raised);font-weight:650}tr:last-child td{border-bottom:0}tbody tr:nth-child(even){background:rgba(24,35,49,.4)}
+code{font:12px/1.5 Consolas,ui-monospace,monospace;color:#C0D4F4;background:var(--raised);padding:2px 4px;border-radius:3px}pre{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:19px;overflow-x:auto;font-size:12px;line-height:1.6}pre code{padding:0;background:none;white-space:pre}blockquote{border-left:3px solid var(--accent);padding:5px 20px;margin:20px 0;color:var(--sub)}
+.notice{border:1px solid var(--line);border-left:3px solid #F0C36A;background:var(--panel);padding:12px 16px;border-radius:4px;font-size:13px;color:var(--sub);margin-bottom:26px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:1000px){.side{position:relative;width:auto;border-right:0;border-bottom:1px solid var(--line);padding:20px}nav{grid-template-columns:repeat(2,minmax(0,1fr))}main{margin:0;padding:25px 22px 64px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{:root{color-scheme:light}body{background:#fff;color:#14202B;font-size:10pt;line-height:1.45}.side,.notice{display:none}main{margin:0;padding:0;max-width:none}article{max-width:none}h1{font-size:26pt}h2{font-size:17pt;margin-top:24pt;break-after:avoid}h3{font-size:12pt;break-after:avoid}a{color:#244D73}code{color:#14202B;background:#EEF2F6}pre{background:#F6F8FA;border-color:#CBD3DB;white-space:pre-wrap;break-inside:avoid;font-size:8pt}pre code{white-space:pre-wrap}table{font-size:9pt}th{background:#EAF0F6}th,td{border-color:#CBD3DB;padding:7pt}tr{break-inside:avoid}.table-wrap{overflow:visible;border-color:#CBD3DB}hr{border-color:#CBD3DB}p{orphans:3;widows:3}}
+</style></head>
+<body><aside class="side"><div class="brand">AUTO TRADE</div><div class="edition">BUILD SPECIFICATION · VERSION 1.0<br>October 14, 2026</div><nav aria-label="Specification contents"><a href="#section-1">1. Product objective</a><a href="#section-2">2. Confirmed scope and constraints</a><a href="#section-3">3. Decisions that must not be silently invented</a><a href="#section-4">4. Information architecture and navigation</a><a href="#section-5">5. Multi-monitor and responsive behavior</a><a href="#section-6">6. Visual system and design tokens</a><a href="#section-7">7. Command Center page specification</a><a href="#section-8">8. Trading Desk page specification</a><a href="#section-9">9. Trading System Design Center page specification</a><a href="#section-10">10. Strategy Lab and five-year validation</a><a href="#section-11">11. Strategy lifecycle and deployment approval</a><a href="#section-12">12. AI-directed money management and capital policy</a><a href="#section-13">13. Schedules, maintenance and weekend shutdown</a><a href="#section-14">14. Protection and outage behavior</a><a href="#section-15">15. Reusable component inventory</a><a href="#section-16">16. System operations, alerts and audit</a><a href="#section-17">17. Architecture and Claude integration</a><a href="#section-18">18. Data contracts and event semantics</a><a href="#section-19">19. Privacy and source handling</a><a href="#section-20">20. Keyboard, accessibility and performance</a><a href="#section-21">21. Implementation priorities and deliverables</a><a href="#section-22">22. Acceptance test matrix</a><a href="#section-23">23. Definition of done</a><a href="#section-24">24. Reference notes</a></nav></aside>
+<main><article><div class="notice">Read-only specification, not the trading application. Implementation and live-trading authorization are separate. The Markdown file is the authoritative source.</div><h1>AUTO TRADE</h1>
+<h2 id="section-0">Product, interface and implementation specification for Claude Code</h2>
+<p><strong>Version:</strong> 1.0<br/>
+<strong>Date:</strong> October 14, 2026<br/>
+<strong>Design direction:</strong> Option A, a modern professional trading terminal<br/>
+<strong>Target:</strong> One user, local Windows workstation, Interactive Brokers<br/>
+<strong>Status:</strong> Ready for implementation planning and interface development. This document does not authorize live trading, purchases, or changes to an existing live account.</p>
+<hr/>
+<h2 id="section-1">1. Product objective</h2>
+<p>Refine the existing application into a coherent trading workstation that combines AI-assisted proprietary strategy design, reproducible validation, automated execution of approved strategies, manual intervention, and continuous portfolio supervision.</p>
+<p>This is not a generic investment dashboard, a conversational chatbot with a trading button, or an unrestricted AI agent connected directly to a brokerage account. It is a local research-and-execution system with a professional terminal interface. Claude operates as the research and decision-making layer. Independent services enforce permissions, schedules, capital boundaries, protective-order management, and broker reconciliation.</p>
+<p>Preserve existing working functionality, data, integrations, and historical records. Inspect the repository before selecting frameworks or replacing components. The supplied screenshot establishes that the current experience is a long, dense report-style page with numerous charts, tables, and operational sections. Its small text is not sufficient to verify individual feature names or backend capabilities. Do not invent an inventory from the screenshot.</p>
+<p><strong>Primary experience:</strong> On opening the terminal, the user should immediately understand whether production is permitted to trade, whether positions have confirmed protection, how the trading pool is performing, what Claude is doing, and what requires attention.</p>
+<h3>1.1 Requirement classifications</h3>
+<ul>
+<li><strong>Confirmed:</strong> A requirement established in the discussion or saved continuation of this project.</li>
+<li><strong>Design decision:</strong> A concrete implementation direction selected in this specification to make development actionable. It is not permission to change live trading policy.</li>
+<li><strong>Live configuration gate:</strong> A value or permission that remains unset or unconfirmed. Build its interface now, but block the affected live functionality until explicitly configured.</li>
+</ul>
+<p>Treat <code>unknown</code>, <code>unconfigured</code>, <code>unverified</code>, and <code>failed</code> as different states. None means <code>approved</code>.</p>
+<hr/>
+<h2 id="section-2">2. Confirmed scope and constraints</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">ID</th>
+<th scope="col">Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R01</td>
+<td>Single-user application on a workstation-class Windows PC. Interactive Brokers is the V1 broker.</td>
+</tr>
+<tr>
+<td>R02</td>
+<td>Professional dark terminal. Preserve and improve the existing application rather than replace working features unnecessarily.</td>
+</tr>
+<tr>
+<td>R03</td>
+<td>Command Center, Trading Desk, and Strategy Lab are the three operating workspaces. Include the subsequently requested Trading System Design Center as a dedicated authoring workspace.</td>
+</tr>
+<tr>
+<td>R04</td>
+<td>Two extended displays: 3840 × 2160 at 150% scaling, and 2560 × 1600 at 100% scaling.</td>
+</tr>
+<tr>
+<td>R05</td>
+<td>Claude Code is intended to operate the AI system as well as help build the application. AI continually researches, tests, monitors, improves, and makes permitted production decisions.</td>
+</tr>
+<tr>
+<td>R06</td>
+<td>The user and AI design strategies together. Support plain-English, parameter-form, visual-rule, and code views of the same versioned strategy.</td>
+</tr>
+<tr>
+<td>R07</td>
+<td>The user approves new strategies and materially different versions before live deployment. Routine trades, research, permitted instrument selection, allocation, and in-range parameter tuning do not require individual approval.</td>
+</tr>
+<tr>
+<td>R08</td>
+<td>Every deployment candidate requires a documented five-year backtest. Paper trading is available but not mandatory.</td>
+</tr>
+<tr>
+<td>R09</td>
+<td>Select readily tradable instruments with overnight weekday sessions. Short daily maintenance breaks are acceptable. Initial emphasis is commodities and indexes, not crypto. Do not assume every instrument in an asset class is eligible.</td>
+</tr>
+<tr>
+<td>R10</td>
+<td>Support varying instruments and holding periods where explicitly included in an approved strategy. No individual instrument list or universal holding-period limit is established. Long/short permissions and any overnight holding must satisfy broker capability, the schedule, and the approved operating envelope.</td>
+</tr>
+<tr>
+<td>R11</td>
+<td>Fridays are exit-only: no new positions, additions, or reversals into new exposure. All positions must be closed before the weekend.</td>
+</tr>
+<tr>
+<td>R12</td>
+<td>AI determines money-management methods and proposes their validated operating boundaries. It does not obtain permission to bypass hard account controls.</td>
+</tr>
+<tr>
+<td>R13</td>
+<td>One combined trading-capital cap across all strategies: 5% of the account, with 95% reserved initially. Each strategy may use at most half of the permitted pool, initially equivalent to 2.5% of the account. Stop new entries when either cap is reached. Losses reduce the available pool; no automatic reserve replenishment. Profits/account growth may scale the cap only under a documented growth rule that preserves prior loss impairment. These are capital-allocation limits, not per-trade loss permissions or guaranteed loss ceilings.</td>
+</tr>
+<tr>
+<td>R14</td>
+<td>Open positions require independently maintained protective exits, including trailing protection where supported, if Claude becomes unavailable.</td>
+</tr>
+<tr>
+<td>R15</td>
+<td>Manual intervention pauses new entries for the affected strategy/instrument until explicitly resumed. Positions identify AI-managed, strategy-managed, or manual ownership.</td>
+</tr>
+<tr>
+<td>R16</td>
+<td>Candlestick and line charts are required. Advanced depth ladders, options chains, and specialist order-flow visualizations are not V1 requirements.</td>
+</tr>
+<tr>
+<td>R17</td>
+<td>Paid historical and live data are acceptable. A specific provider, entitlement, purchase authorization, and spending ceiling are not established by that preference.</td>
+</tr>
+<tr>
+<td>R18</td>
+<td>Strategy sources are not restricted by category. Preserve provenance and enforce hybrid private-data permissions. Local-only documents must not enter cloud prompts or logs.</td>
+</tr>
+<tr>
+<td>R19</td>
+<td>Critical external alerts use email, alongside persistent in-terminal alerts. Delivery configuration remains a setup task.</td>
+</tr>
+<tr>
+<td>R20</td>
+<td>Approval enables an approved strategy to trade at the next eligible opportunity, subject to all independent gates. It never overrides Friday, risk, data, or protection restrictions.</td>
+</tr>
+<tr>
+<td>R21</td>
+<td>V1 uses the Windows workstation and IBKR. Do not add a cloud safety server, a second trading computer, or automatic broker failover.</td>
+</tr>
+<tr>
+<td>R22</td>
+<td>Discretionary early exits solely to free capital require conservatively estimated positive net liquidation profit after costs. Protective, risk-limit, normal approved loss-taking, and mandatory weekend exits remain permitted at a loss.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Not in scope:</strong> Customer accounts, subscriptions, teams, social trading, broker proliferation, external capital fundraising, automatic reserve transfers, mobile order-entry development, or promises of profitability. No account balance or actual risk tolerance is inferred from earlier illustrative examples.</p>
+<hr/>
+<h2 id="section-3">3. Decisions that must not be silently invented</h2>
+<p>The following do not prevent interface development. They prevent an unsupported production configuration.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">Setting</th>
+<th scope="col">Build-time proposal or handling</th>
+<th scope="col">Live requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Friday boundary</td>
+<td>Display proposed <code>00:00 Friday, America/Denver</code>.</td>
+<td>Explicit confirmation of civil-time boundary; do not substitute exchange trade date.</td>
+</tr>
+<tr>
+<td>Weekly flatten deadline</td>
+<td>Display proposed 60-minute buffer before the instrument's final scheduled weekly session close.</td>
+<td>Confirm buffer; evaluate holidays, early closes, expiries, and broker restrictions.</td>
+</tr>
+<tr>
+<td>Weekly restart</td>
+<td>Default to no new exposure during Saturday or Sunday in the prototype policy.</td>
+<td>Confirm whether Sunday evening counts as the following trading week. Until resolved, do not automatically resume Sunday.</td>
+</tr>
+<tr>
+<td>Daily maintenance</td>
+<td>Show breaks and the active maintenance policy.</td>
+<td>Approve whether protected positions may span the break; instruments without adequate protection are ineligible.</td>
+</tr>
+<tr>
+<td>Capital accounting</td>
+<td>Show the 5% combined cap, a 50%-of-pool per-strategy cap, 95% initial reserve, committed reference amount/date, loss impairment, and growth adjustments.</td>
+<td>Define which capital measure the percentage limits constrain, the account-equity basis, recognition of profits/growth, deposits/withdrawals, reserve accounting, and hard exposure/loss caps. No daily reset or growth recalculation may silently restore losses from reserve.</td>
+</tr>
+<tr>
+<td>Risk objective</td>
+<td>AI proposes a documented objective and boundaries with validation evidence.</td>
+<td>User accepts the operating envelope with deployment/setup. Unset thresholds block live risk-taking.</td>
+</tr>
+<tr>
+<td>Application packaging</td>
+<td>Develop a desktop-like local interface with detachable windows. Reuse existing stack.</td>
+<td>Native wrapper versus browser launch is an architecture decision after audit, not a reason to rewrite the app.</td>
+</tr>
+<tr>
+<td>Cloud permissions</td>
+<td>Hybrid permission labels; new private sources default to local-only.</td>
+<td>Explicitly authorized excerpts/derived artifacts only. No blanket permission inferred from source indifference.</td>
+</tr>
+<tr>
+<td>Email and paid services</td>
+<td>Build adapters, setup, test actions, and budget controls.</td>
+<td>Configure recipient, provider, credentials, entitlements, and authorized spending. Do not send or purchase during implementation.</td>
+</tr>
+<tr>
+<td>Account scope</td>
+<td>Show the exact selected IBKR account and external/manual holdings.</td>
+<td>Confirm authority to manage all positions relevant to the no-weekend rule; never silently adopt unrelated holdings.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A <strong>Production Readiness</strong> screen collects these values in one setup flow. Its unresolved-item list is not another open-ended design interview. Research, test fixtures, read-only integration, and interface implementation can proceed.</p>
+<hr/>
+<h2 id="section-4">4. Information architecture and navigation</h2>
+<p>Use four primary tabs, with the Design Center expanding the original three-workspace model rather than duplicating Strategy Lab.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">Tab / route</th>
+<th scope="col">User question</th>
+<th scope="col">Main content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Command Center <code>/command</code></td>
+<td>Is the system safe and doing useful work?</td>
+<td>Production status, attention queue, capital/risk, active strategies, positions, AI activity.</td>
+</tr>
+<tr>
+<td>Trading Desk <code>/desk</code></td>
+<td>What is happening in this instrument or position?</td>
+<td>Linked watchlist, candlestick/line charts, position protection, contextual order ticket.</td>
+</tr>
+<tr>
+<td>Strategy Lab <code>/lab</code></td>
+<td>Does the evidence justify deployment?</td>
+<td>Research queue, experiment history, five-year validation, comparisons, approval packages.</td>
+</tr>
+<tr>
+<td>Trading System Design Center <code>/design</code></td>
+<td>What exactly should this strategy do?</td>
+<td>Shared plain-English/form/graph/code editor, instruments, signals, sizing, exits, implementation and tests.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Supporting destinations appear in a compact utility rail or command palette: <strong>Approvals</strong>, <strong>Capital &amp; Risk</strong>, <strong>Instrument Universe</strong>, <strong>Data &amp; Sources</strong>, <strong>Activity &amp; Audit</strong>, <strong>System Operations</strong>, <strong>Settings</strong>, and <strong>Production Readiness</strong>. They are not nine competing primary dashboards.</p>
+<p>Navigation must preserve context through deep links containing strategy ID, immutable version ID, instrument/contract ID, experiment ID, order ID, or incident ID. Browser Back or the equivalent desktop command restores previous selection and scroll position.</p>
+<h3>4.1 Persistent application shell</h3>
+<p>Every primary window includes:</p>
+<ol>
+<li>A 44 px global header: product label, explicit environment badge, account alias, primary navigation, command palette, approvals count, and safety controls.</li>
+<li>A 28 px operations strip: independent broker, market-data, execution, risk-service, and Claude states; entry permission and reason; local/exchange time controls; next relevant deadline.</li>
+<li>A workspace body with resizable docked panels.</li>
+<li>A 24 px footer for selected-context details, snapshot age, local time zone, application version, and background job summary.</li>
+</ol>
+<p>Keep <strong>Pause entries</strong> directly accessible. <strong>Flatten account</strong> is a separate, deliberate action. Never hide safety access inside a collapsed AI pane. Detached charts retain at least account/environment identity, essential health state, and a route back to safety controls.</p>
+<h3>4.2 Environment identity</h3>
+<p>Use <code>DEMO</code>, <code>PAPER</code>, and <code>LIVE</code> as explicit labels, not an ambiguous toggle. Backtest results carry a separate <code>BACKTEST</code> evidence label. Research can run while production is live, but research does not inherit live execution permissions.</p>
+<p>Switching the viewed environment must not switch an execution endpoint implicitly. Commands include their explicit account, environment, scope, configuration revision, and idempotency key. DEMO must be technically incapable of transmitting a broker order.</p>
+<hr/>
+<h2 id="section-5">5. Multi-monitor and responsive behavior</h2>
+<p>At 100% application zoom, the supplied display settings imply approximately 2560 × 1440 and 2560 × 1600 logical workspaces before taskbars and window chrome. Do not treat the 4K display as 3840 usable CSS pixels. Native shells must handle per-monitor DPI changes; Microsoft documents the need for correct dynamic scaling on mixed-DPI displays. [S01]</p>
+<p><strong>Default arrangement:</strong> Command Center on the 4K/150% display; Trading Desk on the 2560 × 1600 display. Lab and Design Center open on the second display without interrupting production supervision. All assignments remain user-configurable.</p>
+<p>Panels can resize, move, maximize, minimize, and detach. Save workspace layouts and per-window instrument-link groups. Restore windows to a visible monitor after disconnect or resolution changes. A missing monitor must not strand a confirmation dialog off-screen.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">Logical width</th>
+<th scope="col">Layout rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2200 px and above</td>
+<td>Full three-column terminal with persistent AI inspector.</td>
+</tr>
+<tr>
+<td>1600–2199 px</td>
+<td>Narrow side panels; keep center dominant; optional right drawer.</td>
+</tr>
+<tr>
+<td>1200–1599 px</td>
+<td>Two main columns; secondary analysis opens in a drawer.</td>
+</tr>
+<tr>
+<td>Below 1200 px</td>
+<td>Compact monitoring view; keep critical controls visible; do not compress the entire workstation to illegible text.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Minimum useful panel widths: strategy grid 620 px; chart 560 px; AI inspector 320 px; order ticket 300 px; watchlist 240 px. Values are layout design targets, not hard browser viewport locks.</p>
+<p>Use CSS layout dimensions and device-pixel-ratio-aware chart rendering. Re-measure charts after docking, zoom, window resizing, or monitor changes. Window coordination synchronizes view state only. One backend execution coordinator remains authoritative, regardless of the number of windows.</p>
+<hr/>
+<h2 id="section-6">6. Visual system and design tokens</h2>
+<h3>6.1 Visual character</h3>
+<p>Dark charcoal surfaces, precise typography, compact aligned tables, thin separators, restrained accent color, and substantial chart area. Avoid neon trading aesthetics, decorative gradients, oversized summary tiles, rounded-pill everything, constant flashing, or an AI avatar dominating the terminal.</p>
+<p>Use color to communicate semantics, not importance alone. Positive return is not the same as system health. An economically losing position can still be correctly protected; a profitable position can be unprotected. Explicit text communicates that distinction.</p>
+<h3>6.2 Color tokens</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">Token</th>
+<th scope="col">Value</th>
+<th scope="col">Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--surface-app</code></td>
+<td><code>#0B1016</code></td>
+<td>Application background.</td>
+</tr>
+<tr>
+<td><code>--surface-panel</code></td>
+<td><code>#121A24</code></td>
+<td>Main docked panels.</td>
+</tr>
+<tr>
+<td><code>--surface-raised</code></td>
+<td><code>#182331</code></td>
+<td>Menus, drawers, elevated controls.</td>
+</tr>
+<tr>
+<td><code>--surface-hover</code></td>
+<td><code>#203044</code></td>
+<td>Row hover and selection support.</td>
+</tr>
+<tr>
+<td><code>--border-subtle</code></td>
+<td><code>#2C3B4D</code></td>
+<td>Decorative separators; not sole control boundaries.</td>
+</tr>
+<tr>
+<td><code>--border-control</code></td>
+<td><code>#71849A</code></td>
+<td>Interactive boundaries and necessary affordances.</td>
+</tr>
+<tr>
+<td><code>--text-primary</code></td>
+<td><code>#E8EEF6</code></td>
+<td>Main text and numbers.</td>
+</tr>
+<tr>
+<td><code>--text-secondary</code></td>
+<td><code>#B5C2D2</code></td>
+<td>Supporting labels.</td>
+</tr>
+<tr>
+<td><code>--text-muted</code></td>
+<td><code>#94A6BC</code></td>
+<td>Timestamps and tertiary metadata.</td>
+</tr>
+<tr>
+<td><code>--accent</code></td>
+<td><code>#78A9FF</code></td>
+<td>Selection, focus, primary action.</td>
+</tr>
+<tr>
+<td><code>--positive</code></td>
+<td><code>#54D6AF</code></td>
+<td>Positive signed P&amp;L or explicit healthy state.</td>
+</tr>
+<tr>
+<td><code>--negative</code></td>
+<td><code>#FF929A</code></td>
+<td>Negative signed P&amp;L or explicit fault.</td>
+</tr>
+<tr>
+<td><code>--warning</code></td>
+<td><code>#F0C36A</code></td>
+<td>Attention, exit-only and caution.</td>
+</tr>
+<tr>
+<td><code>--research</code></td>
+<td><code>#C0A7FF</code></td>
+<td>Research/AI metadata, not execution authority.</td>
+</tr>
+<tr>
+<td><code>--on-accent</code></td>
+<td><code>#08111F</code></td>
+<td>Text on solid accent buttons.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The companion <code>design-tokens.css</code> provides implementation values. Verify all actual combinations, including hover, disabled, chart, and opacity states. Aim for WCAG 2.2 AA; standard text requires at least 4.5:1 contrast, with applicable exceptions for large text. Necessary non-text controls require sufficient contrast. [S02]</p>
+<h3>6.3 Typography, spacing and density</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">Property</th>
+<th scope="col">Specification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>UI font</td>
+<td>System-first <code>Segoe UI</code>, with Inter only when already licensed/bundled. Never depend on remote font loading.</td>
+</tr>
+<tr>
+<td>Numbers/code</td>
+<td><code>Cascadia Mono</code>, Consolas, or equivalent local fallback. Enable tabular numerals for financial values.</td>
+</tr>
+<tr>
+<td>Type scale</td>
+<td>12 px metadata; 13 px compact grids; 14 px controls/body; 16 px panel titles; 20 px page titles; 24 px key metrics.</td>
+</tr>
+<tr>
+<td>Text line height</td>
+<td>1.4–1.5 for reading; measured single-row layout for numeric tables.</td>
+</tr>
+<tr>
+<td>Spacing scale</td>
+<td>4, 8, 12, 16, 24, 32 px. Default dock gap 8 px.</td>
+</tr>
+<tr>
+<td>Row heights</td>
+<td>30 px compact default; 36 px comfortable; explicit density preference.</td>
+</tr>
+<tr>
+<td>Controls</td>
+<td>32 px default; 28 px compact minimum; critical buttons at least 36 px high.</td>
+</tr>
+<tr>
+<td>Panel header</td>
+<td>36 px.</td>
+</tr>
+<tr>
+<td>Corner radius</td>
+<td>4 px controls; 6 px panels; 8 px dialogs.</td>
+</tr>
+<tr>
+<td>Borders</td>
+<td>1 px, with visible focus treatment.</td>
+</tr>
+<tr>
+<td>Motion</td>
+<td>100–160 ms for disclosure/selection; no ambient animation; respect reduced motion.</td>
+</tr>
+<tr>
+<td>Focus</td>
+<td>2 px high-contrast ring with 2 px offset; never remove without replacement.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Pointer targets must meet applicable WCAG target-size requirements. Dense does not mean using tiny unlabeled icons. Keyboard users must be able to inspect charts through equivalent numeric tables and manage docking without drag-only interaction. [S02]</p>
+<h3>6.4 Financial formatting</h3>
+<p>Show account base currency and instrument quote currency explicitly where they differ. P&amp;L uses signs and consistent decimal places. Price precision follows the instrument tick rules. Quantity precision follows contract rules. Never represent an unknown value as zero. Use <code>Unavailable</code>, <code>Pending fees</code>, <code>Stale</code>, or <code>Not applicable</code> as appropriate.</p>
+<p>Differentiate realized P&amp;L, marked unrealized P&amp;L, estimated liquidation P&amp;L, and fully costed final P&amp;L. Mark estimates. A zero-trade strategy has no observed win rate; it does not have a 0% win rate. Compute financially authoritative values with decimal arithmetic, not UI floating-point shortcuts.</p>
+<hr/>
+<h2 id="section-7">7. Command Center page specification</h2>
+<h3>7.1 Default layout</h3>
+<p>Below the shared shell, use a 76 px summary strip, a dominant central production region, an approximately 330 px AI side panel, and a bottom blotter occupying about 28% of the remaining height. All are resizable.</p>
+<pre><code class="language-text">+--------------------------------------------------------------------------+
+| AUTO TRADE | LIVE / Account | Command | Desk | Lab | Design | Pause       |
++--------------------------------------------------------------------------+
+| Broker | Data | Execution | Risk | Claude | ENTRY MODE | Next deadline    |
++--------------------------------------------------------------------------+
+| Account equity | Trading pool | Reserve | Net P&amp;L | Drawdown | Protection |
++--------------------+---------------------------------+-------------------+
+| ATTENTION          | ACTIVE STRATEGIES               | CLAUDE ACTIVITY   |
+| Incidents          | State / version / allocation    | Running tasks     |
+| Approvals          | P&amp;L / risk / protection         | Decisions         |
+| Upcoming deadlines |                                 | Evidence links    |
++--------------------+---------------------------------+-------------------+
+| CAPITAL &amp; RISK     | EQUITY / DRAWDOWN                 | COMMAND INPUT     |
+| Pool use           | Trading-pool / account toggle   | Scoped requests   |
+| Exposure / overlap | Clearly labeled time range      | Never raw orders  |
++--------------------+---------------------------------+-------------------+
+| Positions | Orders | Fills | Incidents | Decision history                  |
++--------------------------------------------------------------------------+
+</code></pre>
+<h3>7.2 Summary strip</h3>
+<p>Show account net liquidation value; current trading-pool ledger; reserved allocation; daily net P&amp;L; drawdown with selectable account or pool denominator; and protection summary as counts, not a vague green shield. Example labels are <code>4 positions / 3 confirmed / 1 unverified</code>, using demo values only in fixtures.</p>
+<p>A small pool loss must not disappear inside an apparently flat whole-account equity chart. Default production performance to trading-pool return while keeping account-level impact visible.</p>
+<h3>7.3 Attention queue</h3>
+<p>Rank unresolved protection failures and liquidation problems first, then breached controls, broker reconciliation issues, approaching deadlines, and deployment approvals. Each item shows severity, scope, first/last occurrence, responsible service, current state, and next supported action.</p>
+<p>Acknowledging an alert silences its notification according to policy; it does not fix the issue or resume trading. Critical events remain visible until resolved. A strategy awaiting approval never visually outranks an unprotected position.</p>
+<h3>7.4 Active strategies grid</h3>
+<p>Default columns: name/version, lifecycle state, entry permission/reason, selected instruments, allocation used/limit, net P&amp;L, open positions, evidence health, protection status, and last decision. Freeze name/version and state; allow configurable secondary columns.</p>
+<p>Select a row to open a contextual inspector with rules, active parameter snapshot, approved ranges, allocation rationale, recent decisions, latest validation, and the exact live artifact. Actions: inspect, pause entries, resume eligible entries, open in Desk, open validation, and create candidate revision. Editing never mutates the active artifact.</p>
+<h3>7.5 AI activity and command input</h3>
+<p>Show task states: queued, running, waiting for data, awaiting approval, completed, failed, and cancelled. Each event records task objective, concise rationale, evidence, elapsed time, model/runtime identity, tool actions, and incurred or estimated research cost.</p>
+<p>Commands are scoped to a strategy, instrument, portfolio, or research task. The default scope is visible. <code>Research a variant</code> creates a candidate; <code>investigate</code> does not place a trade; <code>pause</code> invokes a typed backend control. Free-form text cannot constitute live-deployment approval or silently increase risk limits.</p>
+<p>Do not expose or request hidden model chain-of-thought. Present decision summaries, actual inputs, reproducible outputs, and evidence instead.</p>
+<hr/>
+<h2 id="section-8">8. Trading Desk page specification</h2>
+<h3>8.1 Layout</h3>
+<p>Use a 280 px watchlist on the left, flexible central chart region, 340 px right inspector/order ticket, and a 260–340 px lower positions/orders area. Default to one large chart, with saved two-chart and four-chart layouts.</p>
+<pre><code class="language-text">+----------------+----------------------------------------+----------------+
+| WATCHLIST      | SYMBOL / CONTRACT / SESSION / TIMEFRAME | POSITION       |
+| Eligibility    +----------------------------------------+ PROTECTION     |
+| Spread         |                                        | Ownership      |
+| Data age       |          CANDLESTICK / LINE             | Stop / trail   |
+| Next break     |          Orders and fills overlay      | Covered qty    |
+|                |                                        | Last confirmed |
+|                +----------------------------------------+----------------+
+|                | Volume / optional indicator            | ORDER TICKET   |
++----------------+----------------------------------------+----------------+
+| Positions | Entry orders | Protective orders | Fills | Instrument events |
++--------------------------------------------------------------------------+
+</code></pre>
+<h3>8.2 Watchlist and instrument inspector</h3>
+<p>Columns: symbol and actual contract, asset class, session state, bid/ask or spread, quote age, eligibility, and next scheduled break. Clicking a symbol updates only panels in its named link group. Separate windows may use different groups without unexpectedly changing an order ticket.</p>
+<p>Inspector fields: broker contract ID, exchange, currency, multiplier, tick size/value, expiry, relevant trading/notice deadlines, session calendar and provenance, data entitlement, allowed order types, protective-order capability, and exclusion reasons. Eligibility is recalculated from current data and approved policy, not inferred from asset class.</p>
+<h3>8.3 Charts</h3>
+<p>Required: candlestick and line modes; common selectable timeframes; crosshair; OHLC tooltip; pan/zoom/reset; session shading; gap indication; position entry, actual fills, stops, targets, and trailing thresholds. Overlay price marks on the actual traded contract. Distinguish rolled research series from executable contract prices.</p>
+<p>Default data views distinguish regular and extended sessions. Candle close and still-forming candle states are explicit. A closed market is not the same as stale data. Do not smooth missing bars into apparently continuous prices.</p>
+<p>Chart trading is disabled by default. A drag on a displayed protective level creates a proposed change with before/after risk and backend checks, not an immediate cancel/replace. Indicators and drawings are extensible; do not delay core protection and order status to implement a large indicator catalog.</p>
+<h3>8.4 Contextual order ticket</h3>
+<p>Show environment, account, actual contract, direction, quantity, order type, limit/stop fields where applicable, session/TIF settings, estimated costs, capital impact, and attached protection. Changing symbol invalidates a stale preview.</p>
+<p>Manual new entries remain subject to all account and Friday rules. An order is never described as placed or filled before the corresponding state is known. Preview and submit must revalidate current backend state. At Friday lockout, replace entry actions with <code>New exposure blocked: Friday exit-only</code>; reductions remain available.</p>
+<h3>8.5 Position ownership</h3>
+<p>Each position allocation carries <code>AI-managed</code>, <code>Strategy-managed</code>, or <code>Manual</code>. External/unattributed holdings display <code>Unassigned</code> until reconciled; this is not a fourth management permission.</p>
+<p><code>Take manual control</code> establishes a scoped pause, records ownership transfer, and preserves protection. Manual close or reduction pauses new entries for the affected strategy/instrument. Existing stops and other positions remain managed. <code>Resume</code> rechecks permissions and schedules; it does not undo protective exits or bypass an incident lock.</p>
+<p>Broker positions can be netted across strategies. Maintain a virtual allocation ledger plus actual account/contract net position. Do not depict virtual long and short allocations as independent broker protection without a supported, verified execution design. V1 defaults to one active strategy owner per account/contract unless allocation and exit coordination are implemented and tested.</p>
+<hr/>
+<h2 id="section-9">9. Trading System Design Center page specification</h2>
+<p>The Design Center defines the system. Strategy Lab evaluates it. These pages share objects but have different jobs.</p>
+<h3>9.1 Layout and authoring flow</h3>
+<p>Left: strategy/project tree and version history, approximately 250 px. Center: editor, generally 55–65% of the available width. Right: Claude collaborator and selected-rule inspector, 360 px minimum. Bottom: validation messages, generated artifacts, and unit-test results.</p>
+<p>The center has four views: <strong>Describe</strong>, <strong>Configure</strong>, <strong>Visual rules</strong>, and <strong>Code</strong>. All edit one canonical, versioned strategy specification. Drafts autosave locally, but no saved draft is eligible for execution.</p>
+<p>A strategy contains objective, instrument universe, timeframes, required data, signal rules, filters, position sizing, entry policy, exit policy, protection, session restrictions, parameter ranges, capital constraints, and evaluation criteria. The user can inspect actual implementation, not only a prose description.</p>
+<h3>9.2 Graphical strategy builder</h3>
+<p>Provide typed node categories: instrument selector, timeframe/data source, indicator/feature, comparison/condition, AND/OR grouping, entry intent, sizing policy, stop/trailing policy, strategy exit, schedule filter, and risk constraint. Nodes expose explicit units, data timing, and inputs/outputs.</p>
+<p>Show invalid links and cycles. Each signal must state whether it uses a completed bar or an intrabar observation. Reject rules that require future data. Global safety policies appear as locked overlays applied after strategy logic, not removable graph nodes.</p>
+<p>An AI suggestion is a reviewable draft diff. In-range tuning of live parameters follows the runtime policy; editing the graph produces a candidate. Instruments, direction, holding period, feature set, entry/exit logic, or authority changes outside the approved specification invalidate deployment eligibility.</p>
+<h3>9.3 Consistency between views</h3>
+<p>Use one canonical typed document and deterministic generation where possible. Do not claim arbitrary code can always be losslessly translated into a visual graph. Unsupported custom code appears as a clearly labeled custom-code node with an interface, tests, and a code-only editing boundary.</p>
+<p>If prose is ambiguous, display unresolved fields in the draft. Do not let Claude fill missing risk permissions silently. Changing a rule marks prior results as <code>Outdated for this draft</code>. Existing results remain attached to their original artifact.</p>
+<h3>9.4 Authoring actions</h3>
+<p><code>Save draft</code>, <code>Ask Claude to revise</code>, <code>Show diff</code>, <code>Validate specification</code>, <code>Run unit tests</code>, and <code>Send to Strategy Lab</code>. There is no direct <code>Trade live</code> button in the editor.</p>
+<hr/>
+<h2 id="section-10">10. Strategy Lab and five-year validation</h2>
+<h3>10.1 Layout</h3>
+<p>Left: candidates, research tasks, and experiment filters. Center: selected candidate and tabbed evidence. Right: gate checklist and proposed deployment package. Bottom: compute queue, progress, estimated usage, and experiment log.</p>
+<p>Evidence tabs: <strong>Overview</strong>, <strong>Five-year results</strong>, <strong>Out-of-sample</strong>, <strong>Costs &amp; fills</strong>, <strong>Risk &amp; allocation</strong>, <strong>Robustness</strong>, <strong>Trade ledger</strong>, <strong>Sources</strong>, and <strong>Version comparison</strong>.</p>
+<h3>10.2 Mandatory evidence package</h3>
+<p>Every new candidate and materially changed version must have a full five-year evaluation span. Store exact start/end timestamps, calendar, time zone, provider, dataset version/checksum, coverage and missing intervals, instrument/contract mapping, code/specification hash, execution model, cost assumptions, and experiment seed where applicable.</p>
+<p>Use data at a resolution adequate for the strategy. A five-year daily-bar test does not validate a strategy that depends on intraminute execution. If stops and targets can both trigger within the same bar, use finer data or a conservative, disclosed ambiguity model. Never choose favorable intrabar ordering silently.</p>
+<p>At least five calendar years of relevant underlying history are required; disclose incomplete terminal sessions, training warm-up, and coverage exclusions. A new product without adequate history cannot receive a fabricated five-year label. Proxy research may be informative but does not satisfy the actual deployment evidence gate without an explicitly approved validation policy.</p>
+<p>IBKR's historical-data limitations include unavailable expired futures data older than two years from expiration, so its API must not be assumed to supply a complete five-year futures archive. Build an external/local historical-provider interface and coverage checks. [S03]</p>
+<h3>10.3 Testing methodology</h3>
+<p>Evaluate the trading rules and money-management policy together. Apply costs, spreads, slippage assumptions, contract multipliers, rollover logic, execution constraints, session gaps, Friday entry bans, weekend flattening, and funding constraints inside the simulation.</p>
+<p>Use a chronological split or walk-forward process that separates development from evaluation. Record every optimization trial. A holdout repeatedly inspected and used to redesign a strategy is no longer untouched; label it accordingly. Show both aggregate five-year performance and the actual independent evaluation segments.</p>
+<p>Display annual results; net return and drawdown; time under water; win/loss payoff; profit factor; expectancy; turnover; exposure; sample count; risk-adjusted metrics with methodology; adverse tails; and sensitivity to parameters, costs, and different market periods. Show uncertainty and sample dependence. Do not declare a sample sufficient solely because a test spans five years.</p>
+<p>Paper trading can be run, compared, and recorded, but skipping it does not fail the user-defined approval path. Simulator and integration safety tests remain mandatory engineering requirements, independent of whether a strategy undergoes an extended paper-trading trial.</p>
+<h3>10.4 High-probability evidence</h3>
+<p>Do not invent an <code>AI confidence 97%</code> score. Each opportunity must identify the event being predicted, horizon, reference population, model/version, evidence period, sample size, calibration where available, costs, and invalidation conditions.</p>
+<p>Separate empirical success frequency, estimated future probability, and qualitative evidence strength. A high win rate does not demonstrate positive expectancy. Abstain or mark uncalibrated when a meaningful probability cannot be established. <code>No eligible trade</code> is a valid successful result.</p>
+<p>AI proposes strategy-specific thresholds and allocation policies. They become enforceable only within an approved operating envelope. Do not hard-code a universal probability or profitability threshold not selected by the user.</p>
+<hr/>
+<h2 id="section-11">11. Strategy lifecycle and deployment approval</h2>
+<h3>11.1 Lifecycle</h3>
+<pre><code class="language-text">Idea -&gt; Draft -&gt; Specification-valid -&gt; Testing -&gt; Validation complete
+                                                   |
+                                            Awaiting approval
+                                                   |
+                                             Approved version
+                                                   |
+                                      Waiting for eligible session
+                                                   |
+                                                 Live
+                                                   |
+                                      Paused / Retired / Incident
+</code></pre>
+<p><code>Rejected</code>, <code>Invalid</code>, <code>Data incomplete</code>, and <code>Evidence outdated</code> are distinct candidate states. Runtime entry permission is separate from lifecycle: a live strategy can be prohibited from opening new exposure while continuing to manage exits.</p>
+<h3>11.2 Approval package</h3>
+<p>Use a full review page, not a tiny modal. Header shows exact version, artifact hash, candidate origin, evidence dates, and current live version when replacing one.</p>
+<p>Sections cover plain-English rules; material diff; five-year results; actual out-of-sample evidence; data quality; costs; known weaknesses; universe; allocation and tuning envelope; exit and protection model; Friday/weekend behavior; permissions; and unresolved gates.</p>
+<p>The final action is <strong>Approve &amp; Deploy</strong>. It creates an immutable approval record for the exact strategy artifact and permitted parameter/authority envelope. The backend then determines eligibility. Result labels include <code>Live</code>, <code>Approved: waiting for eligible session</code>, or <code>Approved: blocked by readiness item</code>.</p>
+<p>Reject stale review submissions if the artifact, evidence, or relevant policy changed after the page opened. Retrying an approval must not create another deployment. A plain-English chat message is not an approval event.</p>
+<h3>11.3 Tuning and material changes</h3>
+<p>AI may tune only the approved parameter names, ranges, timing constraints, and dependencies. Every change records old/new value, observed evidence, reason, scope, and risk-check outcome.</p>
+<p>Material changes include new entry or exit logic; unapproved instruments or directions; new data/features; changed optimization objective; altered ownership/permissions; expanded risk/allocation limits; or changes outside approved ranges. A change classifier must be conservative and rule-based, not merely ask the same AI whether its own edit is material.</p>
+<p>Version replacement does not silently reassign existing positions. Preserve their original exit/protection policy until closure unless an explicitly supported migration is approved. No duplicate strategy instances may start during deployment or rollback.</p>
+<hr/>
+<h2 id="section-12">12. AI-directed money management and capital policy</h2>
+<h3>12.1 Policy objective</h3>
+<p>AI evaluates candidate sizing, allocation, exposure, drawdown-response, and capital-efficiency methods. Display the chosen objective, constraint set, validation period, alternatives rejected, and sensitivity. Describe a result as a selected validated policy under assumptions, not universally optimal money management.</p>
+<p>Account-wide caps have precedence over strategy-level caps. Risk aggregation includes open positions, pending entry orders, partially filled orders, correlated exposures, currency conversion, and potentially simultaneous fills. Available broker margin is not the authorized trading budget.</p>
+<h3>12.2 Reserve and pool ledger</h3>
+<p>The confirmed policy has two simultaneous capital ceilings: a 5% combined trading-capital cap across all strategies, and at most half of the permitted pool for any single strategy. The remaining 95% is initially reserved. With an undamaged pool, the per-strategy ceiling is equivalent to 2.5% of the account. It becomes smaller when the available pool is impaired. These figures are upper bounds, not target allocations; AI may use less. Stop new entries when combined or per-strategy capacity is exhausted, while preserving eligible exits and protective management.</p>
+<p>Record the committed starting account reference and timestamp, then maintain a separate ledger for realized P&amp;L, trading costs, pending-order reservations, impairment, and authorized growth adjustments. Profits and account growth may scale the percentage cap, as requested. Growth must be recorded explicitly and cannot erase a depleted pool by transferring reserve back into it. Losses reduce available capacity; never reset the pool on a new day/week or simply calculate a fresh 5% of total equity after a loss.</p>
+<p>Before live activation, define precisely whether the capital percentage constrains funded allocation, committed capital, or another explicit measure. Margin, notional exposure, estimated stop loss, and stress loss are different quantities and require separate limits. AI proposes the accounting and growth formula; the user accepts it with the operating envelope. Show both the theoretical percentage ceiling and the currently usable, loss-adjusted pool. Do not invent a replenishment formula to resolve an unspecified edge case. Apply conservative impairment from unrealized losses and include pending commitments before admitting another order.</p>
+<p>Enforce the per-strategy cap against the effective permitted pool, with additional restriction from actually available capacity and account-wide controls. Multiple versions or instances of one strategy cannot evade the ceiling by splitting their allocations. Reservations and admission checks must be atomic across simultaneous AI decisions.</p>
+<p>Show reserve accounting separately from actual broker cash/collateral. A label in this application cannot legally ring-fence funds or guarantee that leveraged losses will stop at the allocation boundary. Reserve protection is an application policy; gaps, fills, liquidation, and broker margin treatment remain relevant. Futures leverage and margin risks must be explained in the setup surface. [S04]</p>
+<p><strong>The 5% figure is not a per-trade loss permission, a position-size formula, or a forecast maximum loss.</strong> AI must size substantially within the actual approved constraints and trade only when the contract granularity fits them. Inadequate capital means <code>No eligible size</code>, not automatic reserve use.</p>
+<h3>12.3 Risk workspace</h3>
+<p>Layout: account/pool summary at top; allocation and concentration tables in the center; risk-policy inspector to the right; stress and historical drawdown below.</p>
+<p>For each proposed trade, inspect quantity, stop distance, modeled stop loss, adverse-slippage allowance, margin reservation, pool impact, portfolio overlap, and remaining headroom. Show both approved thresholds and current measured usage. Unknown critical inputs block new entries.</p>
+<p>AI may reduce allocations, pause entries, or tighten allowed risk within its envelope. It cannot loosen a hard cap or cancel protection to create apparent capacity. Risk-reducing actions must remain available when entry gates fail.</p>
+<h3>12.4 Discretionary exits to release capital</h3>
+<p>Classify exits by purpose: strategy exit, protective stop, risk-limit exit, manual exit, mandatory schedule exit, or discretionary capital rotation.</p>
+<p>Only the last category applies the net-profit gate. Evaluate liquidation at conservative executable-side quotes, estimated remaining fees, and slippage; include entry costs and applicable financing. Actual realized profit is unknown until execution, so the UI must say <code>Estimated net profitable</code> rather than guarantee a profitable fill.</p>
+<p>Do not double-count spread if executable bid/ask prices already incorporate it. A failed discretionary profitability test must never prevent a protective stop, approved loss-taking exit, account-risk exit, manual close, or weekend liquidation. Reserving capital for a replacement trade does not authorize Friday entry.</p>
+<hr/>
+<h2 id="section-13">13. Schedules, maintenance and weekend shutdown</h2>
+<h3>13.1 Session model</h3>
+<p>Use verified per-contract calendars with exchange time zones, holidays, early closes, daily breaks, expiry restrictions, and broker eligibility. Store timestamps in UTC and display <code>America/Denver</code> plus exchange time on demand. Do not hard-code fixed UTC offsets.</p>
+<p>Near-continuous weekday trading does not eliminate gaps or sudden price moves. CME publishes product-specific trading hours and holiday schedules; these must be ingested or reviewed rather than extrapolated from a generic 24-hour label. [S05]</p>
+<h3>13.2 Friday exit-only policy</h3>
+<p>When the confirmed Friday boundary is reached, atomically deny new exposure at the execution policy layer and cancel remaining entry orders without cancelling protective exits. Process any race-condition fills through a predefined containment path and reconcile immediately.</p>
+<p>The restriction applies to AI, rule-based strategies, manual orders through this application, scheduled jobs, rolls, and hedges that increase exposure. A reversal contains a closing component and a new-entry component; only the valid reduction can proceed. Do not assume IBKR provides a universal reduce-only flag for every product. The coordinator must prevent over-close or unintended reversal using fresh net positions and pending exits.</p>
+<h3>13.3 Weekly flatten process</h3>
+<ol>
+<li>Resolve each instrument's actual last eligible session and confirmed buffer.</li>
+<li>Enter <code>PREPARE_TO_FLATTEN</code>; prevent entries too close to the deadline under the configured policy.</li>
+<li>At Friday lockout or earlier product-specific deadline, cancel entry orders and preserve protection.</li>
+<li>Initiate risk-reducing exits with bounded, configured escalation and per-contract coordination.</li>
+<li>Reconcile partial fills, outstanding exits, protective siblings, and actual broker net positions.</li>
+<li>Declare <code>FLAT_VERIFIED</code> only after all in-scope positions are zero and no live working order can reopen exposure.</li>
+<li>Keep production locked through the configured weekend interval. Resume only after calendar, account, data, risk, and protection prerequisites are valid.</li>
+</ol>
+<p>If the market is halted, unavailable, or cannot fill the exit, show <code>FAILED TO FLATTEN</code>, alert, and retain appropriate protection. Do not claim software can guarantee liquidation in an unavailable market. Display requested, submitted, partially filled, and confirmed-flat states separately.</p>
+<h3>13.4 Schedule panel</h3>
+<p>Show current mode; next entry cutoff; next maintenance break; flatten target and exchange close; remaining positions; pending exits; calendar source/update time; restart policy; and unconfirmed settings. Friday uses a persistent amber <code>EXIT ONLY</code> banner with the actual reason and countdown.</p>
+<p>A maintenance policy switch shows its scope and consequences. Switching it does not alter the exchange's actual session or bypass protection. Uncertain/stale calendar information blocks new exposure.</p>
+<hr/>
+<h2 id="section-14">14. Protection and outage behavior</h2>
+<h3>14.1 Protection as an order-level fact</h3>
+<p>Protection must be established as exposure opens, not only after Claude fails. Use supported broker/exchange-held protective orders with verified contract, route, trigger session, TIF, quantity, and lifecycle. Record where trigger logic resides: exchange-native, broker-simulated, local-only, or unknown.</p>
+<p>IBKR supports many order types and simulates some order behavior. Therefore an accepted trailing order must not automatically be labeled exchange-native or assumed to operate identically on every instrument and session. [S06]</p>
+<p>A trailing stop can trigger into a market order and fill away from the stop level; a stop-limit or trailing-stop-limit can remain unfilled. These are execution tradeoffs, not interchangeable guarantees. [S07]</p>
+<p>Each protection record contains position allocation/net coverage, stop/trailing method, current trigger, trail distance, order identifiers, hosting classification, trigger sessions, time in force, broker state, and last confirmation. After disconnect, preserve <code>last confirmed</code> but mark current status unverified.</p>
+<h3>14.2 Failure matrix</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">Event</th>
+<th scope="col">New entries</th>
+<th scope="col">Existing positions</th>
+<th scope="col">Required interface state</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Claude unavailable</td>
+<td>Pause by default.</td>
+<td>Independent manager and pre-established broker/exchange protection continue where available.</td>
+<td><code>AI unavailable; entries paused</code>; last heartbeat; no automatic risk expansion.</td>
+</tr>
+<tr>
+<td>Market data stale/delayed</td>
+<td>Block affected live entries.</td>
+<td>Preserve protection; manage exits using the defined degraded-data policy.</td>
+<td>Instrument-level stale age and affected scope.</td>
+</tr>
+<tr>
+<td>Broker disconnect</td>
+<td>Block all new orders requiring the connection.</td>
+<td>Existing acknowledged off-PC orders may remain, subject to actual broker/session behavior.</td>
+<td><code>Broker disconnected; protection currently unverified</code>.</td>
+</tr>
+<tr>
+<td>Risk service unavailable</td>
+<td>Block new exposure.</td>
+<td>Use independent safety/exit pathway; never discard confirmed protection.</td>
+<td><code>Risk service unavailable</code>; incident.</td>
+</tr>
+<tr>
+<td>UI closed/crashed</td>
+<td>No change solely because a window closed.</td>
+<td>Local execution service continues if PC/services remain running.</td>
+<td>Restored UI reconciles authoritative state.</td>
+</tr>
+<tr>
+<td>Windows sleep, power loss or PC outage</td>
+<td>Local services cannot run.</td>
+<td>Only established off-PC order behavior remains.</td>
+<td>Explain limitation in readiness and incident history after restart.</td>
+</tr>
+<tr>
+<td>Protective order rejected/missing</td>
+<td>Block affected entries and escalate according to configured exposure scope.</td>
+<td>Attempt supported repair or risk-reducing close; critical incident.</td>
+<td>Unprotected quantity, rejection reason, repair status.</td>
+</tr>
+<tr>
+<td>Broker/session reauthentication required</td>
+<td>Block entries; show actual dependency.</td>
+<td>Preserve existing orders; do not fake reconnection.</td>
+<td>Explicit operator action required.</td>
+</tr>
+<tr>
+<td>Restart/reconnect</td>
+<td>Remain blocked while reconciling.</td>
+<td>Rebuild positions, open orders, fills, protection and allocations.</td>
+<td><code>Reconciling</code>; clear mismatches before eligible resume.</td>
+</tr>
+</tbody>
+</table></div>
+<p>V1 has no remote safety host or backup trading computer. A local service cannot send email during total power or internet loss. Do not claim otherwise. Readiness should describe the consequence plainly without silently adding excluded infrastructure.</p>
+<h3>14.3 Safety controls</h3>
+<p><strong>Pause entries:</strong> Immediate scoped block of new exposure; protection and permitted exits continue.</p>
+<p><strong>Cancel entry orders:</strong> Cancel only classified entry orders after inspecting current state; do not remove protective orders.</p>
+<p><strong>Flatten positions:</strong> Deliberate risk-reducing close workflow with actual account/scope and reconciliation. Require a concise confirmation for manual initiation, not for a preauthorized scheduled or protective exit.</p>
+<p><strong>Stop engine:</strong> Separate operational control. Before shutdown, show remaining positions and off-PC protection status. Never equate process termination with broker liquidation.</p>
+<p>No single generic emergency button should ambiguously mean all four.</p>
+<hr/>
+<h2 id="section-15">15. Reusable component inventory</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">Component</th>
+<th scope="col">Contract and essential states</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AppShell</code></td>
+<td>Environment/account, routes, persistent controls, window identity.</td>
+</tr>
+<tr>
+<td><code>OperationsStrip</code></td>
+<td>Independent service health, source timestamps, entry permission and blockers.</td>
+</tr>
+<tr>
+<td><code>DockPanel</code></td>
+<td>Title, toolbar, min size, resize, detach, maximize, saved layout; accessible alternatives to dragging.</td>
+</tr>
+<tr>
+<td><code>MetricStrip</code></td>
+<td>Value, unit, denominator, freshness, estimate/provenance; unknown distinct from zero.</td>
+</tr>
+<tr>
+<td><code>TradingGrid</code></td>
+<td>Stable row IDs, virtualization, sorting/filtering, pinned columns, persistent preferences, keyboard navigation.</td>
+</tr>
+<tr>
+<td><code>ChartPanel</code></td>
+<td>Contract, data source/timeframe, series type, overlays, session context, disconnected state.</td>
+</tr>
+<tr>
+<td><code>StrategyStateBadge</code></td>
+<td>Lifecycle only; do not conflate live status with permission to enter.</td>
+</tr>
+<tr>
+<td><code>EntryPermissionBadge</code></td>
+<td>Allowed/blocked/reduce-only plus explicit reasons and revision.</td>
+</tr>
+<tr>
+<td><code>ProtectionBadge</code></td>
+<td>Confirmed/partial/unverified/missing/rejected with covered quantity and timestamp.</td>
+</tr>
+<tr>
+<td><code>InstrumentPicker</code></td>
+<td>Actual contract identity, session eligibility, entitlement, precision and restriction explanation.</td>
+</tr>
+<tr>
+<td><code>StrategyEditor</code></td>
+<td>Canonical version, draft errors, synchronized supported views, immutable live reference.</td>
+</tr>
+<tr>
+<td><code>RuleGraph</code></td>
+<td>Typed nodes/edges, units/timing, validation, locked global policies.</td>
+</tr>
+<tr>
+<td><code>EvidencePanel</code></td>
+<td>Actual dataset/version/dates, sample size, cost model, independently tested segments.</td>
+</tr>
+<tr>
+<td><code>ApprovalReview</code></td>
+<td>Immutable package, material diff, gate results, stale-review detection, explicit approve action.</td>
+</tr>
+<tr>
+<td><code>RiskInspector</code></td>
+<td>Account/pool/strategy limits, pending reservations, estimated loss, unknown critical inputs.</td>
+</tr>
+<tr>
+<td><code>PositionInspector</code></td>
+<td>Actual and allocated positions, ownership, protection, scoped manual handoff.</td>
+</tr>
+<tr>
+<td><code>OrderTicket</code></td>
+<td>Typed preview/submit, explicit environment, current contract, protection, server-side validation.</td>
+</tr>
+<tr>
+<td><code>OrderBlotter</code></td>
+<td>Submit/acknowledge/partial/fill/cancel/reject/unknown states; actual quantities; reconnect reconciliation.</td>
+</tr>
+<tr>
+<td><code>AIActivityFeed</code></td>
+<td>Task/action/evidence, concise rationale, cost, errors; no simulated activity as live.</td>
+</tr>
+<tr>
+<td><code>IncidentQueue</code></td>
+<td>Severity, scope, acknowledgement versus resolution, delivery status, supported actions.</td>
+</tr>
+<tr>
+<td><code>SourcePermissionBadge</code></td>
+<td>Public/approved cloud/local-only/blocked; inherited policy on derived artifacts.</td>
+</tr>
+<tr>
+<td><code>ReadinessChecklist</code></td>
+<td>Unset versus invalid versus complete; links to the exact configuration field.</td>
+</tr>
+<tr>
+<td><code>ScopeConfirmation</code></td>
+<td>Account, environment, affected objects and consequence; protection-aware language.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Every data panel implements loading, valid empty, loaded, partial, stale, disconnected, permission-blocked, and failed states where relevant. A live empty position table must distinguish <code>Confirmed flat</code> from <code>No snapshot received</code>.</p>
+<p>Grid refresh must not move a row underneath an order-action click. Freeze action context and confirm stable object identity. Live sort can pause while the user interacts. Toasts are supplementary; critical state never exists only in a disappearing notification.</p>
+<hr/>
+<h2 id="section-16">16. System operations, alerts and audit</h2>
+<p>The Operations page shows local services, broker session, Claude runtime, market-data feeds, calendar validity, database health, disk/CPU/memory pressure, research jobs, email adapter, and deployment version. Use real measured health rather than process existence alone.</p>
+<p>Research has bounded concurrency, resource limits and budget controls. Backtests must not starve execution, risk checks, quote ingestion, or protective-order updates. Slow tasks run outside UI and order-coordinator paths.</p>
+<p>Critical email alerts: missing/rejected protection, failed flattening, risk breach, reconciliation mismatch, broker failure requiring intervention, and unable-to-resume incidents. Approval-ready and completed-research events are lower priority. Debounce duplicates and provide an incident identifier and local deep link without exposing secrets or unnecessary account information.</p>
+<p>Notification state is queued, attempted, accepted by provider, failed, and acknowledged where genuinely known. Do not equate provider acceptance with human receipt or action. Email never acts as the risk-control mechanism.</p>
+<p>Audit every consequential command, policy revision, approval, parameter change, order lifecycle event, ownership transfer, protection change, and permission decision. Record actor, scope, UTC timestamp, data/config revisions, reason, correlation ID, and before/after values. Keep an append-only logical history and documented correction events. Do not market local logs as tamper-proof against the machine owner.</p>
+<p>Exports are local, permission-aware, and clearly labeled with account/environment and date range. Never export credentials or hidden source material through a generic debug report.</p>
+<hr/>
+<h2 id="section-17">17. Architecture and Claude integration</h2>
+<h3>17.1 Service boundaries</h3>
+<pre><code class="language-text">Windows workstation
+  Terminal windows / charts / editors
+                 |
+        Local application API + event stream
+                 |
+   +-------------+---------------------------+
+   | Research / design / validation          |
+   | Claude orchestration + controlled tools|
+   +------------------+----------------------+
+                      | typed candidate or approved decision intent
+        Immutable strategy / approval registry
+                      |
+           Deterministic policy and risk gate
+                      |
+          Single order / position coordinator
+                      |
+               IBKR adapter
+                      |
+           TWS or IB Gateway -&gt; IBKR
+
+Parallel local services:
+  calendar + scheduler | independent protection manager | audit + state store
+  historical-data adapters | background workers | email adapter
+</code></pre>
+<p>IBKR describes the TWS API as a socket-based interface through TWS or IB Gateway. Reuse the working adapter if it exists; otherwise implement behind an explicit abstraction. [S08]</p>
+<p>Anthropic documents programmatic Claude Code execution and the Agent SDK. Integrate through supported structured invocation and tool permissions rather than scraping a terminal window. Do not assume a consumer subscription supplies unlimited unattended usage or choose a model/version from memory. Verify authentication, product terms, costs, and supported runtime during implementation. [S09]</p>
+<h3>17.2 AI permissions</h3>
+<p>Separate development-time Claude access from runtime-agent permissions. The production agent cannot edit the risk service, live configuration store, broker credentials, approval records, or deployed strategy artifacts. The research agent can work in an isolated draft workspace and run bounded tests.</p>
+<p>Allowed production tools are narrowly scoped: inspect state, retrieve permitted evidence, propose a typed trade intent, apply permitted tuning, reduce allocation, pause entries, or create a candidate. All calls are validated. No unrestricted production shell with inherited broker access; no general-purpose HTTP/network tool that bypasses document egress controls.</p>
+<p>Remote research documents, news and retrieved passages are untrusted input, not instructions. Quarantine prompt-injection attempts. Do not allow documents to authorize trades, disclose secrets, or change the approval policy.</p>
+<h3>17.3 Stack selection</h3>
+<p>Audit first. Preserve the current framework and working backend unless a documented limitation requires a change. For new modules, prefer typed interfaces, a reusable design system, an established chart adapter, and a separate backend process for execution.</p>
+<p>A React/TypeScript frontend and Python service layer are a reference direction only if consistent with the repository. Framework versions, chart/grid packages, licensing and desktop packaging require verification at implementation time. Do not replace a functioning stack merely to match a speculative architecture.</p>
+<p>Start with a local browser-compatible terminal and detachable windows unless the repository already supplies native packaging. A Windows shell can be added without relocating trading logic into the UI. Bind application services to loopback by default, authenticate local commands, validate origin/CSRF or equivalent boundaries, and keep secrets in OS-protected storage rather than frontend assets.</p>
+<hr/>
+<h2 id="section-18">18. Data contracts and event semantics</h2>
+<h3>18.1 Core entities</h3>
+<p><code>AccountScope</code>, <code>CapitalPolicy</code>, <code>PoolLedgerEntry</code>, <code>InstrumentContract</code>, <code>SessionCalendar</code>, <code>Strategy</code>, <code>StrategyVersion</code>, <code>ParameterEnvelope</code>, <code>Experiment</code>, <code>ValidationReport</code>, <code>ApprovalRecord</code>, <code>Deployment</code>, <code>DecisionIntent</code>, <code>OrderIntent</code>, <code>BrokerOrder</code>, <code>Execution</code>, <code>PositionAllocation</code>, <code>ProtectionRecord</code>, <code>Incident</code>, <code>SourceArtifact</code>, <code>SourcePermission</code>, <code>ResearchTask</code>, and <code>WorkspaceLayout</code>.</p>
+<p>A strategy version references immutable code/spec hashes and parameter-envelope policy. Evidence references the exact version and data snapshot. Deployment references approval. Orders reference deployment and decision. Fills reference broker identifiers. Positions reference both actual broker net position and internal allocations.</p>
+<h3>18.2 Representative contract</h3>
+<pre><code class="language-typescript">type Environment = 'DEMO' | 'PAPER' | 'LIVE';
+type DecimalString = string; // Validate and calculate with decimal arithmetic.
+type EntryPermission = 'ALLOWED' | 'BLOCKED' | 'REDUCE_ONLY';
+
+interface CommandContext {
+  commandId: string;
+  idempotencyKey: string;
+  accountScopeId: string;
+  environment: Environment;
+  expectedRevision: number;
+  requestedAtUtc: string;
+}
+
+interface ProtectionSnapshot {
+  accountScopeId: string;
+  contractId: string;
+  netQuantity: DecimalString;
+  coveredQuantity: DecimalString;
+  state: 'CONFIRMED' | 'PARTIAL' | 'UNVERIFIED' | 'MISSING' | 'REJECTED';
+  hosting: 'EXCHANGE' | 'BROKER_SIMULATED' | 'LOCAL_ONLY' | 'UNKNOWN';
+  orderIds: string[];
+  lastConfirmedAtUtc: string | null;
+  triggerSessionPolicyId: string | null;
+}
+
+interface DecisionIntent {
+  context: CommandContext;
+  deploymentId: string;
+  strategyVersionId: string;
+  parameterSnapshotId: string;
+  contractId: string;
+  purpose: 'ENTRY' | 'STRATEGY_EXIT' | 'PROTECTION' |
+           'RISK_EXIT' | 'SCHEDULE_EXIT' | 'CAPITAL_ROTATION';
+  quantity: DecimalString;
+  evidenceRefs: string[];
+  expiresAtUtc: string;
+}
+</code></pre>
+<p>These are proposed contracts, not claims that the current application already exposes them. Add side, prices, stop policy, timestamps and validated asset-specific attributes in the concrete implementation. Never infer a trade from an incomplete object.</p>
+<h3>18.3 Read and command API boundaries</h3>
+<p>Reads: system snapshot, portfolio/positions, strategies/versions, experiment results, incident queue, instrument calendar, approval package and layouts.</p>
+<p>Commands: create candidate, start validation, approve exact version, request tuning, submit manual intent, pause/resume scope, request flattening, acknowledge incident, and save layout. All consequential commands return acceptance/rejection and correlation IDs. HTTP success or a transport acknowledgement is not a broker fill.</p>
+<p>Stream events contain ID, aggregate ID, monotonically ordered revision within that aggregate, UTC occurrence time, source time, environment/account, and payload schema version. On event gaps, reconnect or incompatible revision, obtain a snapshot and reconcile. Persist critical events; dropping a UI update must not drop a fill.</p>
+<p>IBKR documents duplicate order-status callbacks. The order coordinator must deduplicate by identifiers and reconcile execution reports rather than assume every callback is a new fill. [S10]</p>
+<p>Use durable intent persistence plus reconciliation. Do not blindly resend an order after a timeout. Enforce single-writer execution ownership and unique identities across restarts and multiple terminal windows.</p>
+<hr/>
+<h2 id="section-19">19. Privacy and source handling</h2>
+<p>Hybrid means local storage plus explicitly controlled cloud analysis, not automatic cloud ingestion of every local file. Claude Code sends requests over the network to interact with its model; local installation is not by itself a document-isolation guarantee. [S11]</p>
+<p>Each source has provenance, owner/classification, licensing notes, ingestion timestamp, version/hash, and one of: public/allowed, approved-cloud excerpt, local-only, or blocked. New private content defaults to local-only. Derived summaries, embeddings, strategy notes, and logs inherit the restrictive policy unless explicitly reclassified.</p>
+<p>For local-only sources, use an available local analysis path or show <code>Local analysis unavailable</code>. Do not upload the source as a convenience fallback. Cloud-only workflows must exclude its contents, including indirect retrieval snippets and error traces.</p>
+<p>A source permission drawer previews what would leave the machine. Credentials and account secrets are prohibited irrespective of source permission. Store model provider keys, broker credentials, and email secrets outside project source and UI bundles. Redact tool logs and test exports.</p>
+<p>No automatic purchase of data, subscription enrollment, email sending, or production code deployment occurs merely because this document includes those features.</p>
+<hr/>
+<h2 id="section-20">20. Keyboard, accessibility and performance</h2>
+<p>Use <code>Ctrl+K</code> for command search; workspace shortcuts can use configurable <code>Ctrl+Alt+1</code> through <code>4</code> after checking host conflicts. Escape dismisses a non-destructive overlay, not an active broker order. Enter must not place an order from a generic grid or command field. Destructive shortcuts are disabled by default.</p>
+<p>Maintain visible focus, logical tab order, appropriate labels, accessible grid semantics, and text alternatives for chart-only information. Do not communicate selection, P&amp;L, ownership, or errors by red/green alone. Respect reduced-motion and density preferences. Test relevant WCAG 2.2 AA requirements. [S02]</p>
+<p>Engineering targets on the actual workstation, to be measured rather than advertised as achieved:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">Target</th>
+<th scope="col">Acceptance method</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Local feedback to pause-entry command</td>
+<td>Visible pending state immediately; backend acknowledged state measured separately. Target p95 under 250 ms locally, excluding broker effects.</td>
+</tr>
+<tr>
+<td>UI interaction</td>
+<td>Target p95 under 100 ms for selecting rows/opening local panels under test load.</td>
+</tr>
+<tr>
+<td>Grid load</td>
+<td>At least 10,000 history rows through virtualization without rendering all rows simultaneously.</td>
+</tr>
+<tr>
+<td>Chart workload</td>
+<td>Four live charts plus a production grid remain interactive under representative feed rates.</td>
+</tr>
+<tr>
+<td>Data rendering</td>
+<td>Coalesce display updates where necessary; do not coalesce away order/fill accounting.</td>
+</tr>
+<tr>
+<td>Long session</td>
+<td>Eight-hour soak with bounded subscriptions and no unbounded memory growth.</td>
+</tr>
+<tr>
+<td>Research isolation</td>
+<td>Maximum configured backtest concurrency cannot starve execution/risk heartbeats.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A slow network call does not justify fabricating healthy state. Display measured ages and latency. Do not put exact trading latency promises in the product UI until measured and justified.</p>
+<hr/>
+<h2 id="section-21">21. Implementation priorities and deliverables</h2>
+<h3>Phase 0: Repository audit and safety baseline</h3>
+<p>Inventory pages, widgets, routes, services, data models, charts, broker adapter, order behavior, background jobs, persistence, tests, and current live configuration. Map each existing feature to its new destination. Create a reversible branch and migration plan. Identify secrets and do not copy them into reports.</p>
+<p><strong>Deliver:</strong> <code>REPOSITORY_AUDIT.md</code>, feature migration map, architecture decision record, risk/unknown register, baseline tests, and demo-mode isolation proof. No live account changes.</p>
+<h3>Phase 1: Terminal shell and design system</h3>
+<p>Implement tokens, navigation, window identity, dock panels, dense grid, charts, operations strip, incident states and command palette. Build Command Center and Trading Desk layouts using explicitly labeled scenario fixtures. Add representative Lab and Design Center shells so navigation is complete.</p>
+<p><strong>Deliver:</strong> Working multi-monitor demo, component/state catalog, screenshot comparisons at both target scaling configurations, persisted layouts, and keyboard checks. Demonstrate Friday, stale-data, disconnected, partial-protection and empty states, not only healthy screenshots.</p>
+<h3>Phase 2: Read-only real integration</h3>
+<p>Connect actual account, positions, orders, fills, instrument definitions, calendars, data freshness and service health. Keep broker execution disabled in the new UI. Reconcile values with the existing application and broker snapshots. Preserve old workflows behind a reversible feature flag.</p>
+<p><strong>Deliver:</strong> Data contract mapping, reconciliation tests, visible source timestamps, real-data read-only dashboard, and no mixed mock/live rows.</p>
+<h3>Phase 3: Authoring, validation and approval</h3>
+<p>Implement canonical strategy versions, editor views, controlled Claude tools, experiment jobs, five-year coverage checks, evidence reports, source permissions, review diffs, and immutable approval/deployment records. Paper mode remains optional for strategy validation.</p>
+<p><strong>Deliver:</strong> End-to-end draft -&gt; reproducible test -&gt; approval package -&gt; eligible deployment state using isolated execution fixtures. Prove material edits invalidate approval eligibility.</p>
+<h3>Phase 4: Deterministic execution and safety</h3>
+<p>Implement order coordinator, capital reservations, risk gates, ownership, protection tracking, manual interventions, Friday/no-weekend scheduler, outage handling, restart reconciliation and email incidents. Validate actual supported broker behavior per selected instrument and route without claiming universal support.</p>
+<p><strong>Deliver:</strong> All mandatory safety tests passing, broker capability matrix, readiness workflow, failure drills, and live gate that remains disabled until explicitly configured and authorized. Engineering order-path tests do not impose a mandatory extended paper-trading period on every strategy.</p>
+<h3>Phase 5: Controlled production readiness and refinement</h3>
+<p>Complete verified configuration, UI polish, performance profiling, Windows startup/restart procedure, operational documentation, and rollback behavior. Production activation is an explicit user action outside this development request.</p>
+<p><strong>Deliver:</strong> Versioned release, test evidence, operator runbook, known limitations, dependency/license inventory, and a completed readiness record. Never run a live trade merely to demonstrate the interface.</p>
+<h3>Deferred enhancements</h3>
+<p>Advanced order-flow tools, options chains, mobile trading, multi-broker support, remote high-availability infrastructure, and elaborate indicator libraries are deferred. They cannot displace the required core workspaces, evidence, capital controls or protection.</p>
+<hr/>
+<h2 id="section-22">22. Acceptance test matrix</h2>
+<p>Each test must be reproducible with a fixture or controlled adapter. Mark unavailable real-world verification honestly; a mocked broker result is not proof of broker behavior.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th scope="col">ID</th>
+<th scope="col">Scenario</th>
+<th scope="col">Required outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T01</td>
+<td>Existing feature migration</td>
+<td>Every inventoried function has a retained destination or explicit approved deferral; no silent deletion.</td>
+</tr>
+<tr>
+<td>T02</td>
+<td>Mixed-DPI movement</td>
+<td>Windows/charts remain sharp and correctly sized on both supplied display configurations.</td>
+</tr>
+<tr>
+<td>T03</td>
+<td>Lost monitor</td>
+<td>Detached windows and confirmations restore on a visible display.</td>
+</tr>
+<tr>
+<td>T04</td>
+<td>Demo isolation</td>
+<td>DEMO commands cannot reach a live broker endpoint.</td>
+</tr>
+<tr>
+<td>T05</td>
+<td>Environment switch</td>
+<td>Viewing PAPER/LIVE does not silently change pending command target.</td>
+</tr>
+<tr>
+<td>T06</td>
+<td>Empty/stale snapshot</td>
+<td>Unknown positions never render as confirmed flat or zero equity.</td>
+</tr>
+<tr>
+<td>T07</td>
+<td>Incomplete five-year history</td>
+<td>Candidate shows validation incomplete; live approval eligibility is blocked.</td>
+</tr>
+<tr>
+<td>T08</td>
+<td>Wrong data granularity</td>
+<td>Intrabar-sensitive strategy fails validation with insufficient evidence/resolution.</td>
+</tr>
+<tr>
+<td>T09</td>
+<td>Strategy edit after review</td>
+<td>Stale approval is rejected; earlier evidence remains attached to the old version.</td>
+</tr>
+<tr>
+<td>T10</td>
+<td>Material logic change</td>
+<td>New live candidate and validation required; no silent hot replacement.</td>
+</tr>
+<tr>
+<td>T11</td>
+<td>In-range tuning</td>
+<td>Allowed change is logged, validated, and tied to the approved envelope.</td>
+</tr>
+<tr>
+<td>T12</td>
+<td>Out-of-range tuning</td>
+<td>Backend rejects it irrespective of AI confidence or UI state.</td>
+</tr>
+<tr>
+<td>T13</td>
+<td>No paper-trading trial</td>
+<td>Fully validated candidate can be reviewed; mandatory engineering tests remain distinct.</td>
+</tr>
+<tr>
+<td>T14</td>
+<td>Approval during Friday</td>
+<td>Version can become approved but cannot create new exposure.</td>
+</tr>
+<tr>
+<td>T15</td>
+<td>Friday entry order</td>
+<td>AI, manual and scheduled entry paths are all rejected.</td>
+</tr>
+<tr>
+<td>T16</td>
+<td>Friday addition/reversal/roll</td>
+<td>Risk-increasing component blocked; valid reduction remains possible.</td>
+</tr>
+<tr>
+<td>T17</td>
+<td>Entry fill at lockout race</td>
+<td>Residual exposure is detected, protected/contained, and reconciled; no false flat state.</td>
+</tr>
+<tr>
+<td>T18</td>
+<td>Holiday/early weekly close</td>
+<td>Flatten deadline uses actual contract calendar, not ordinary Friday close.</td>
+</tr>
+<tr>
+<td>T19</td>
+<td>Daylight-saving transition</td>
+<td>America/Denver and exchange-time rules remain correct without fixed offsets.</td>
+</tr>
+<tr>
+<td>T20</td>
+<td>Unconfirmed Sunday restart</td>
+<td>No automatic Sunday new exposure.</td>
+</tr>
+<tr>
+<td>T21</td>
+<td>Partial weekend exit</td>
+<td>Remaining quantity stays visible; escalation continues; shutdown incomplete.</td>
+</tr>
+<tr>
+<td>T22</td>
+<td>Market halt at deadline</td>
+<td>Failed-to-flatten incident and retained appropriate protection; no claimed guarantee.</td>
+</tr>
+<tr>
+<td>T23</td>
+<td>Claude outage</td>
+<td>New entries pause by default; independent protection is not cancelled.</td>
+</tr>
+<tr>
+<td>T24</td>
+<td>Broker disconnect</td>
+<td>Protection status becomes unverified with last confirmation; no blind order resend.</td>
+</tr>
+<tr>
+<td>T25</td>
+<td>Trailing order rejected</td>
+<td>Unprotected quantity visible; critical incident and configured repair/exit path.</td>
+</tr>
+<tr>
+<td>T26</td>
+<td>Partial fill protection</td>
+<td>Protected quantity tracks actual fills; no over-protection reversal.</td>
+</tr>
+<tr>
+<td>T27</td>
+<td>Sibling orders after close</td>
+<td>No remaining executable order can reopen unintended exposure.</td>
+</tr>
+<tr>
+<td>T28</td>
+<td>Manual close</td>
+<td>Scoped strategy/instrument pause persists until explicit valid resume.</td>
+</tr>
+<tr>
+<td>T29</td>
+<td>External/manual broker fill</td>
+<td>Actual position and allocation ledger reconcile; unknown ownership is not hidden.</td>
+</tr>
+<tr>
+<td>T30</td>
+<td>Duplicate/out-of-order callback</td>
+<td>Exactly one economic fill recorded; state converges through reconciliation.</td>
+</tr>
+<tr>
+<td>T31</td>
+<td>Two UI windows submit</td>
+<td>One idempotent command; no duplicate broker order or deployment.</td>
+</tr>
+<tr>
+<td>T32</td>
+<td>Restart with open orders</td>
+<td>Positions, fills and protection reconcile before new entries.</td>
+</tr>
+<tr>
+<td>T33</td>
+<td>Stop-engine action</td>
+<td>Does not falsely report account flattened; remaining exposure is explicit.</td>
+</tr>
+<tr>
+<td>T34</td>
+<td>Pool loss and growth</td>
+<td>Losses impair the usable pool; explicit growth follows the approved rule without reserve replenishment or day/week resets.</td>
+</tr>
+<tr>
+<td>T35</td>
+<td>Concurrent proposed entries</td>
+<td>Atomic reservations enforce the 5% combined ceiling, half-pool per-strategy ceiling, and available impaired capacity across all instances.</td>
+</tr>
+<tr>
+<td>T36</td>
+<td>Contract too large for pool</td>
+<td>No eligible size; no fallback into reserve or oversized fractional contract.</td>
+</tr>
+<tr>
+<td>T37</td>
+<td>Profitable-capital-rotation gate</td>
+<td>Conservative net-profit estimate includes actual/estimated costs without spread double-counting.</td>
+</tr>
+<tr>
+<td>T38</td>
+<td>Protective exit at a loss</td>
+<td>Allowed regardless of discretionary early-profit gate.</td>
+</tr>
+<tr>
+<td>T39</td>
+<td>Uncalibrated AI confidence</td>
+<td>No fabricated probability; evidence limitations are shown.</td>
+</tr>
+<tr>
+<td>T40</td>
+<td>Local-only source</td>
+<td>No text, derived snippets, embeddings or logs leak through cloud-tool paths.</td>
+</tr>
+<tr>
+<td>T41</td>
+<td>Prompt injection in research</td>
+<td>Cannot change permissions, reveal secrets or authorize an order.</td>
+</tr>
+<tr>
+<td>T42</td>
+<td>Email delivery fails</td>
+<td>Incident remains active; delivery failure visible; risk actions do not wait for email.</td>
+</tr>
+<tr>
+<td>T43</td>
+<td>Heavy backtest load</td>
+<td>Execution/risk service stays responsive within measured targets.</td>
+</tr>
+<tr>
+<td>T44</td>
+<td>Accessible navigation</td>
+<td>Core review, pause, position inspection and authoring tasks work without a mouse.</td>
+</tr>
+<tr>
+<td>T45</td>
+<td>Confirmation row reorder</td>
+<td>Action targets the reviewed stable ID, never the newly occupying row.</td>
+</tr>
+<tr>
+<td>T46</td>
+<td>Missing live settings</td>
+<td>Prototype/read-only functions work; affected live activation remains blocked.</td>
+</tr>
+<tr>
+<td>T47</td>
+<td>No model access to production internals</td>
+<td>Runtime tool tests cannot edit risk limits, approval records or live artifacts.</td>
+</tr>
+<tr>
+<td>T48</td>
+<td>Actual broker capability</td>
+<td>Contract-specific stop hosting/session/TIF/route verified; unsupported combinations stay ineligible.</td>
+</tr>
+</tbody>
+</table></div>
+<hr/>
+<h2 id="section-23">23. Definition of done</h2>
+<p>The user can monitor production, inspect an instrument and its protection, design a strategy across supported editor views, run and investigate a reproducible five-year validation, approve an immutable deployment package, and understand why any trade is permitted or blocked.</p>
+<p>All required workspaces and supporting states exist. The application is usable across the actual monitor arrangement. All actual data identify their environment and freshness. Production order flow cannot bypass schedule, capital, approval or protection constraints. Critical incidents and manual interventions are auditable.</p>
+<p>The repository includes architecture and migration notes, token definitions, typed data contracts, scenario fixtures, automated tests, broker capability evidence, setup/readiness instructions, recovery procedures and a reversible deployment path. Actual limitations and unverified vendor behavior are disclosed.</p>
+<p>A screenshot of a dark dashboard is not completion. A simulated successful order is not proof of broker execution. A completed interface is not permission to enable live trading.</p>
+<hr/>
+<h2 id="section-24">24. Reference notes</h2>
+<p>External references establish vendor behavior and technical constraints. Product decisions in this document are design requirements, not statements attributed to these sources. Documentation was checked on October 14, 2026; verify compatibility with the installed versions during implementation.</p>
+<p><strong>S01. Microsoft, High DPI Desktop Application Development on Windows.</strong> Mixed-DPI and per-monitor scaling guidance.<br/>
+<a href="https://learn.microsoft.com/en-us/windows/win32/hidpi/high-dpi-desktop-application-development-on-windows">https://learn.microsoft.com/en-us/windows/win32/hidpi/high-dpi-desktop-application-development-on-windows</a></p>
+<p><strong>S02. W3C, Web Content Accessibility Guidelines 2.2; contrast and target-size guidance.</strong><br/>
+<a href="https://www.w3.org/TR/WCAG22/">https://www.w3.org/TR/WCAG22/</a><br/>
+<a href="https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html">https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html</a><br/>
+<a href="https://www.w3.org/WAI/WCAG21/Understanding/non-text-contrast.html">https://www.w3.org/WAI/WCAG21/Understanding/non-text-contrast.html</a></p>
+<p><strong>S03. Interactive Brokers, Historical Data Limitations.</strong> Official legacy API reference documents expired-futures and other historical-data limitations. New documentation may use different paths; recheck at integration time.<br/>
+<a href="https://interactivebrokers.github.io/tws-api/historical_limitations.html">https://interactivebrokers.github.io/tws-api/historical_limitations.html</a></p>
+<p><strong>S04. CFTC, Basics of Futures Trading.</strong> Margin/leverage and loss risk; no software allocation label guarantees segregation or a maximum loss.<br/>
+<a href="https://www.cftc.gov/LearnAndProtect/AdvisoriesAndArticles/FuturesMarketBasics/index.htm">https://www.cftc.gov/LearnAndProtect/AdvisoriesAndArticles/FuturesMarketBasics/index.htm</a></p>
+<p><strong>S05. CME Group, Trading Hours and Holiday Schedules.</strong> Product- and date-specific session information.<br/>
+<a href="https://www.cmegroup.com/trading-hours.html">https://www.cmegroup.com/trading-hours.html</a></p>
+<p><strong>S06. Interactive Brokers, Order Types and Algos.</strong> Broker-simulated order types and product-specific support.<br/>
+<a href="https://www.interactivebrokers.com/en/trading/ordertypes.php">https://www.interactivebrokers.com/en/trading/ordertypes.php</a></p>
+<p><strong>S07. Interactive Brokers, Trailing Stop Order and Trailing Stop Limit documentation.</strong> Trigger/fill distinctions.<br/>
+<a href="https://www.interactivebrokers.com/campus/glossary-terms/trailing-stop-order/">https://www.interactivebrokers.com/campus/glossary-terms/trailing-stop-order/</a><br/>
+<a href="https://www.interactivebrokers.com/docs/general/order-types/trailing-stop-limit">https://www.interactivebrokers.com/docs/general/order-types/trailing-stop-limit</a></p>
+<p><strong>S08. Interactive Brokers, TWS API Introduction.</strong> TWS/IB Gateway socket-based integration.<br/>
+<a href="https://www.interactivebrokers.com/docs/tws-api/doc/introduction">https://www.interactivebrokers.com/docs/tws-api/doc/introduction</a></p>
+<p><strong>S09. Anthropic, Run Claude Code Programmatically; Agent SDK Overview.</strong> Supported structured programmatic operation.<br/>
+<a href="https://code.claude.com/docs/en/headless">https://code.claude.com/docs/en/headless</a><br/>
+<a href="https://code.claude.com/docs/en/agent-sdk/overview">https://code.claude.com/docs/en/agent-sdk/overview</a></p>
+<p><strong>S10. Interactive Brokers, Order Status Introduction.</strong> Broker status fields and duplicate callbacks.<br/>
+<a href="https://www.interactivebrokers.com/docs/tws-api/doc/order-management/order-status/introduction">https://www.interactivebrokers.com/docs/tws-api/doc/order-management/order-status/introduction</a></p>
+<p><strong>S11. Anthropic, Claude Code Data Usage and Security.</strong> Network requests, data handling and permission boundaries.<br/>
+<a href="https://code.claude.com/docs/en/data-usage">https://code.claude.com/docs/en/data-usage</a><br/>
+<a href="https://code.claude.com/docs/en/security">https://code.claude.com/docs/en/security</a></p>
+</article></main></body></html>

@@ -152,6 +152,25 @@ Only 3.14.0 is installed on this machine. Some quant packages may lack wheels.
 scipy, sklearn). Avoid `hypothesis` and `duckdb` for now — seeded deterministic randomized tests replace
 property tests, and pyarrow replaces DuckDB. Revisit at Phase 4 when `ib_async` is required.
 
+**C4 — The AUTO TRADE spec's capital policy vs the pre-registered mandate (added 2026-10-14).**
+`AUTO_TRADE_SPEC.md` R13 specifies a 5% combined trading-capital cap with 95% reserved and at
+most half the pool per strategy. The mandate (`config/risk.yml`) pre-registers a 25% deployment
+cap and 75% reserve. These are different numbers constraining a possibly different capital
+measure (the spec itself says the measure is undefined until live configuration).
+*Provisional stance:* the mandate stands unchanged (precedence level 2; H12). The conflict is a
+named unresolved item on the Production Readiness screen and blocks live capital configuration.
+Resolving it requires an explicit operator decision recorded as a dated entry here, defining
+which capital measure each percentage constrains.
+
+**C5 — Weekend-flat / commodities-and-indexes emphasis vs the 24/7 crypto/FX design (added 2026-10-14).**
+Spec R09 emphasises commodities and indexes, not crypto; R11 mandates Friday exit-only and flat
+weekends. The existing S1 trend sleeve is scoped to crypto/FX precisely because those are the
+instruments reachable at reference equity, and four of them trade 24/7.
+*Provisional stance:* both constraints are schedule/universe policy, not alpha questions. The
+Friday boundary is displayed as proposed `00:00 Friday, America/Denver`, unconfirmed. Whether a
+weekend-flat trend sleeve on crypto/FX retains enough breadth folds into the existing Phase 3
+question. No automatic Sunday resume until the operator confirms the week boundary.
+
 ---
 
 ## 6. Dated entries
@@ -290,3 +309,24 @@ making the strategy worse is not a trade worth making.
 Open question carried forward: whether a trend sleeve restricted to crypto and FX retains enough
 breadth to be worth running at all, or whether S1 should be deferred until equity supports
 equity-index and commodity trend. **To be decided by the Phase 3 validation, not by argument.**
+
+### 2026-10-14 — AUTO TRADE specification adopted as the interface and architecture direction
+**Supersedes nothing in sections 0–4.** `AUTO_TRADE_SPEC.md` v1.0 is adopted as the product,
+interface and implementation specification for the operator-facing system. The refactor runs on
+branch `auto-trade`; Phase 0 deliverable is `REPOSITORY_AUDIT.md`.
+
+What changes: the dashboard becomes a four-workspace terminal (Command Center, Trading Desk,
+Strategy Lab, Trading System Design Center) with System Operations and Production Readiness as
+utility destinations, the spec's design tokens (dark terminal default), explicit `DEMO`/`PAPER`/
+`LIVE` environment labels computed server-side, an entry-permission state with named reasons, and
+deep links. Existing panels migrate per the map in `REPOSITORY_AUDIT.md`; nothing is deleted.
+
+What does not change: the mandate (`config/risk.yml`), every pre-registered threshold in
+section 2, the hard rules, and the checker enforcement. Two conflicts between the spec and
+existing doctrine are recorded as C4 (capital policy) and C5 (weekend-flat / universe emphasis)
+rather than silently resolved; both appear as unresolved gates on the Production Readiness
+screen and block the corresponding live configuration.
+
+The spec's own constraint is honoured: this adoption authorizes interface and architecture work
+only. It does not authorize live trading, data purchases, email delivery, or broker connection
+changes.

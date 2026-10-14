@@ -407,9 +407,124 @@ function legend(mount, entries) {
 
 let STATE = null;
 
+/* ----------------------------------------------------------- app shell
+ * Header, operations strip, summary strip and footer. AUTO_TRADE_SPEC 4.1/7.2.
+ * Everything here is server-computed state; the UI never invents a value. */
+
+function renderShell(sh) {
+  if (!sh) return;
+
+  const badge = $("env-badge");
+  badge.textContent = sh.environment;
+  badge.className = "env-badge " + sh.environment.toLowerCase();
+  badge.title = sh.environment_reason || "";
+
+  $("account-alias").textContent = sh.account_alias;
+
+  const ap = $("approvals-chip");
+  ap.textContent = "Approvals: " + sh.approvals_pending;
+  ap.title = sh.approvals_note || "";
+
+  // Pause entries stays visible and honest: no typed pause control exists yet (Phase 4), so
+  // the control is present but disabled with the reason, never hidden and never faked.
+  const pause = $("pause-btn");
+  pause.disabled = true;
+  pause.title =
+    "No typed pause control exists yet (Phase 4). Entries are already " +
+    sh.entry_mode.state + ": " + sh.entry_mode.reasons.join("; ") + ".";
+
+  // operations strip
+  const strip = $("opsstrip");
+  strip.replaceChildren();
+  const order = [
+    ["broker", "Broker"], ["market_data", "Data"], ["execution", "Execution"],
+    ["risk", "Risk"], ["claude", "Claude"], ["engine", "Engine"],
+  ];
+  for (const [key, label] of order) {
+    const s = sh.services[key];
+    if (!s) continue;
+    const n = el("span", { class: "svc", tabindex: 0, role: "img" });
+    n.appendChild(el("span", { class: "lamp " + s.state, "aria-hidden": "true" }));
+    n.appendChild(el("span", { class: "s-name" }, label));
+    n.appendChild(el("span", {}, s.state));
+    attachTip(n, [{ value: s.state, name: s.detail }], label);
+    strip.appendChild(n);
+  }
+  const em = sh.entry_mode;
+  const emode = el("span", {
+    class: "entrymode " + (em.state === "ALLOWED" ? "allowed" : em.state === "REDUCE_ONLY" ? "reduce" : "blocked"),
+    tabindex: 0, role: "img",
+  }, "ENTRY " + em.state);
+  attachTip(emode, em.reasons.map((r) => ({ value: "", name: r })), "Why entries are " + em.state.toLowerCase());
+  strip.appendChild(emode);
+  const fr = sh.friday;
+  strip.appendChild(el("span", { class: "deadline", title: fr.note },
+    `next deadline: ${fr.label} ${fr.next_boundary_local} (proposed, unconfirmed)`));
+
+  // Friday banner only inside the proposed window, clearly marked as proposed.
+  const fb = $("friday-banner");
+  fb.hidden = !fr.in_window;
+  if (fr.in_window) {
+    $("friday-detail").textContent =
+      ` ${fr.policy} has passed for this week. No new exposure under the proposed policy; ` +
+      "reductions remain available. Confirm the boundary in Production Readiness.";
+  }
+
+  // footer
+  $("foot-context").textContent = `ledger ${STATE.ledger_root}`;
+  $("foot-age").textContent = "snapshot " + fmt.ts(STATE.generated_utc);
+  $("foot-tz").textContent = Intl.DateTimeFormat().resolvedOptions().timeZone + " (display) · UTC (storage)";
+  $("foot-version").textContent = sh.version;
+}
+
+/* Summary strip. Unknown is rendered as unknown, never as zero (spec 6.4). */
+function renderSummary(sh, cap, out) {
+  const mount = $("summary-strip");
+  mount.replaceChildren();
+
+  const sum = (name, val, opts = {}) => {
+    const d = el("div", { class: "sum" });
+    const v = el("div", { class: "s-val" + (opts.unknown ? " unknown" : "") + (opts.cls ? " " + opts.cls : "") });
+    v.textContent = val;
+    d.appendChild(v);
+    d.appendChild(el("div", { class: "s-name" }, name));
+    if (opts.note) d.appendChild(el("div", { class: "s-note" }, opts.note));
+    mount.appendChild(d);
+  };
+
+  sum("Account equity", fmt.usd(cap.equity), {
+    note: "Reference equity from the mandate. No broker account is connected; this is not a live NLV.",
+  });
+  sum("Trading pool (deployment cap)", fmt.usd(cap.deployment_cap), {
+    note: `${fmt.usd(cap.deployed)} deployed. Mandate cap ${fmt.pct(cap.deployment_cap_pct, 0)}; spec's 5% policy is readiness item C4.`,
+  });
+  sum("Reserve", fmt.usd(cap.reserve), {
+    note: `${fmt.pct(cap.reserve_pct, 0)} of equity the engine may never touch.`,
+  });
+  const n = out && out.n;
+  sum("Net result (resolved, aggregate)", n ? fmt.r(out.total_r) : "Unavailable", {
+    unknown: !n,
+    cls: n ? (out.total_r >= 0 ? "pos" : "neg") : "",
+    note: n
+      ? `${n} resolved trades, pool-denominated R. ${STATE.is_demo ? "Includes synthetic demo rows." : ""}`
+      : "No resolved trades. A zero-trade system has no observed P&L; it does not have $0 P&L.",
+  });
+  sum("Drawdown", n ? fmt.r(out.max_drawdown_r) : "Unavailable", {
+    unknown: !n, cls: n ? "neg" : "",
+    note: n ? "Maximum peak-to-trough of cumulative R." : "No resolved trades.",
+  });
+  sum("Protection", "No snapshot", {
+    unknown: true,
+    note: "0 positions known. No broker session, so protection is unverifiable rather than healthy.",
+  });
+}
+
 function renderAnnunciators(items) {
   const ul = $("annunciators");
   ul.replaceChildren();
+  // Attention ordering: blocking states first, then warnings, then healthy context.
+  const rank = { critical: 0, serious: 1, warning: 2, good: 3 };
+  items = [...items].sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9));
   for (const a of items) {
     const li = el("li");
     const lamp = el("span", { class: "lamp " + a.status, "aria-hidden": "true" });
@@ -970,7 +1085,8 @@ async function load() {
   }
   STATE = await res.json();
 
-  $("ledger-root").textContent = STATE.ledger_root;
+  renderShell(STATE.shell);
+  renderSummary(STATE.shell, STATE.capital, STATE.outcomes);
   $("stamp").textContent = "read " + fmt.ts(STATE.generated_utc);
 
   if (STATE.is_demo) {
@@ -1013,15 +1129,15 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCard(
 for (const id of ["f-action", "f-playbook", "f-symbol", "f-flagged"]) {
   $(id).addEventListener("change", renderDecisions);
 }
+/* Dark terminal is the default (spec 6.1); the toggle flips to the light token set and back. */
 $("theme").addEventListener("click", () => {
   const cur = document.documentElement.getAttribute("data-theme");
-  const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  applyTheme(cur === "dark" ? "light" : cur === "light" ? (dark ? "dark" : "light") : (dark ? "light" : "dark"));
+  applyTheme(cur === "light" ? null : "light");
 });
 
 try {
   const saved = localStorage.getItem("tm_theme");
-  if (saved) document.documentElement.setAttribute("data-theme", saved);
+  if (saved === "light") document.documentElement.setAttribute("data-theme", "light");
 } catch { /* storage unavailable */ }
 
 // ---------------------------------------------------------------- views
@@ -1029,10 +1145,14 @@ try {
 /* Shared helpers for views.js, exposed on one namespace rather than duplicated. */
 window.TM = { $, el, svg, fmt, css, showTip, hideTip, attachTip, table };
 
-const VIEWS = ["measure", "desk", "lab", "admin"];
-let viewsReady = {};
+/* Four primary workspaces plus utility destinations (spec section 4). Deep links are
+ * hash routes so Back/Forward restore the previous selection. */
+const VIEWS = ["command", "desk", "lab", "design", "ops", "readiness"];
+const LEGACY_NAMES = { measure: "command", admin: "ops" };
 
-async function showView(name) {
+async function showView(name, { push = true } = {}) {
+  name = LEGACY_NAMES[name] || name;
+  if (!VIEWS.includes(name)) name = "command";
   for (const v of VIEWS) {
     const node = $("view-" + v);
     if (node) node.hidden = v !== name;
@@ -1043,30 +1163,125 @@ async function showView(name) {
     b.setAttribute("aria-selected", on ? "true" : "false");
   }
   try { localStorage.setItem("tm_view", name); } catch { /* private window */ }
+  if (push && location.hash !== "#/" + name) {
+    history.pushState(null, "", "#/" + name);
+  }
 
   // Each view loads its own data the first time it is opened, so the initial page load stays
   // fast and a view that needs a subprocess does not run one until it is actually looked at.
   const v = window.TM.views;
   if (!v) return;
   try {
-    if (name === "measure" && v.initRun) { await v.initRun(); }
-    if (name === "desk") { await v.initDesk(); viewsReady.desk = true; }
-    if (name === "lab") { await v.initLab(); viewsReady.lab = true; }
-    if (name === "admin") { await v.initAdmin(); viewsReady.admin = true; }
+    if (name === "command" && v.initRun) { await v.initRun(); }
+    if (name === "desk") { await v.initDesk(); }
+    if (name === "lab") { await v.initLab(); }
+    if (name === "design") { await v.initDesign(); }
+    if (name === "ops") { await v.initAdmin(); }
+    if (name === "readiness") { await v.initReadiness(); }
   } catch (e) {
     const mount = $("view-" + name);
     if (mount) mount.prepend(el("div", { class: "banner" }, "Could not load this view: " + e.message));
   }
 }
 
+function viewFromHash() {
+  const m = /^#\/([a-z]+)/.exec(location.hash || "");
+  return m ? m[1] : null;
+}
+
 for (const b of document.querySelectorAll(".tab")) {
   b.addEventListener("click", () => showView(b.dataset.view));
 }
+window.addEventListener("hashchange", () => {
+  const v = viewFromHash();
+  if (v) showView(v, { push: false });
+});
+
+// ---------------------------------------------------------------- palette
+
+/* Ctrl+K command palette. Navigation only: commands that change state are typed backend
+ * calls behind their own controls, never free text (spec 7.5). */
+const PALETTE_ITEMS = [
+  { label: "Command Center", kind: "workspace", go: "command" },
+  { label: "Trading Desk", kind: "workspace", go: "desk" },
+  { label: "Strategy Lab", kind: "workspace", go: "lab" },
+  { label: "Design Center", kind: "workspace", go: "design" },
+  { label: "System Operations", kind: "destination", go: "ops" },
+  { label: "Production Readiness", kind: "destination", go: "readiness" },
+  { label: "Instrument universe", kind: "panel", go: "lab", anchor: "uni-h" },
+  { label: "Hard rule enforcement", kind: "panel", go: "ops", anchor: "rules-h" },
+  { label: "Mandate (read-only)", kind: "panel", go: "ops", anchor: "mand-h" },
+  { label: "Decision history", kind: "panel", go: "command", anchor: "dec-h" },
+];
+let paletteIdx = 0;
+
+function openPalette() {
+  $("palette").hidden = false;
+  $("palette-backdrop").hidden = false;
+  $("palette-input").value = "";
+  paletteIdx = 0;
+  renderPalette("");
+  $("palette-input").focus();
+}
+
+function closePalette() {
+  $("palette").hidden = true;
+  $("palette-backdrop").hidden = true;
+}
+
+function paletteMatches(q) {
+  q = q.trim().toLowerCase();
+  return PALETTE_ITEMS.filter((it) => !q || it.label.toLowerCase().includes(q));
+}
+
+function renderPalette(q) {
+  const list = $("palette-list");
+  list.replaceChildren();
+  const items = paletteMatches(q);
+  paletteIdx = Math.max(0, Math.min(paletteIdx, items.length - 1));
+  items.forEach((it, i) => {
+    const li = el("li", { class: i === paletteIdx ? "is-active" : "", role: "option" });
+    li.appendChild(el("span", {}, it.label));
+    li.appendChild(el("span", { class: "p-kind" }, it.kind));
+    li.addEventListener("click", () => goPalette(it));
+    list.appendChild(li);
+  });
+  if (!items.length) list.appendChild(el("li", {}, "No match."));
+}
+
+async function goPalette(it) {
+  closePalette();
+  await showView(it.go);
+  if (it.anchor) {
+    const n = $(it.anchor);
+    if (n) n.scrollIntoView({ block: "start" });
+  }
+}
+
+$("palette-open").addEventListener("click", openPalette);
+$("palette-backdrop").addEventListener("click", closePalette);
+$("palette-input").addEventListener("input", (e) => renderPalette(e.target.value));
+$("palette-input").addEventListener("keydown", (e) => {
+  const items = paletteMatches($("palette-input").value);
+  if (e.key === "ArrowDown") { e.preventDefault(); paletteIdx++; renderPalette($("palette-input").value); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); paletteIdx--; renderPalette($("palette-input").value); }
+  else if (e.key === "Enter" && items.length) { e.preventDefault(); goPalette(items[paletteIdx] || items[0]); }
+});
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    $("palette").hidden ? openPalette() : closePalette();
+  }
+  if (e.key === "Escape" && !$("palette").hidden) closePalette();
+});
+
+// ---------------------------------------------------------------- boot
 
 load().then(() => {
-  let start = "measure";
-  try { start = localStorage.getItem("tm_view") || "measure"; } catch { /* private window */ }
-  if (!VIEWS.includes(start)) start = "measure";
+  let start = viewFromHash();
+  if (!start) {
+    try { start = localStorage.getItem("tm_view") || "command"; } catch { start = "command"; }
+  }
   // views.js registers window.TM.views as a module, which may land after this line.
-  setTimeout(() => showView(start), 0);
+  setTimeout(() => showView(start, { push: false }), 0);
 });
