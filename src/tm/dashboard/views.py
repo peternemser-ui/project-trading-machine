@@ -534,24 +534,39 @@ def _friday_boundary() -> dict[str, Any]:
 #: The socket probe can take its full 1.5s timeout when nothing listens. Cached briefly so the
 #: operations strip does not add that to every state fetch; staleness is bounded and visible
 #: (snapshot age is in the footer).
-_PROBE_CACHE: dict[str, Any] = {"t": 0.0, "broker": None, "ok": False}
+_PROBE_CACHE: dict[str, Any] = {"t": 0.0, "broker": None, "ok": False, "conn": None}
 _PROBE_TTL_SEC = 10.0
 
 
-def _broker_probe_cached(CX) -> tuple[dict[str, Any], bool]:
+def _broker_probe_cached(CX) -> tuple[dict[str, Any], bool, dict[str, Any] | None]:
     import time
 
     now = time.monotonic()
     if _PROBE_CACHE["broker"] is not None and now - _PROBE_CACHE["t"] < _PROBE_TTL_SEC:
-        return _PROBE_CACHE["broker"], _PROBE_CACHE["ok"]
+        return _PROBE_CACHE["broker"], _PROBE_CACHE["ok"], _PROBE_CACHE["conn"]
     try:
         st = CX.status()
         broker = {"state": "ok" if st.socket_open else "down", "detail": st.probe_detail}
+        # Compact connection summary for the Command Center card; the full table stays in
+        # System Operations. Same probe, no extra cost.
+        conn = {
+            "headline": st.headline(),
+            "socket_open": st.socket_open,
+            "host": st.config.host,
+            "port": st.config.port,
+            "mode_configured": st.config.mode.value,
+            "mode_inferred_from_port": st.config.inferred_mode().value,
+            "mode_mismatch": st.config.mode.value != st.config.inferred_mode().value,
+            "readonly": st.config.readonly,
+            "gateway": st.config.gateway.value,
+            "ib_async_installed": st.ib_async_installed,
+            "warnings": list(st.warnings),
+        }
         ok = st.socket_open
     except Exception as e:  # defensive: the strip must still render
-        broker, ok = {"state": "unknown", "detail": f"probe failed: {e}"}, False
-    _PROBE_CACHE.update(t=now, broker=broker, ok=ok)
-    return broker, ok
+        broker, conn, ok = {"state": "unknown", "detail": f"probe failed: {e}"}, None, False
+    _PROBE_CACHE.update(t=now, broker=broker, ok=ok, conn=conn)
+    return broker, ok, conn
 
 
 def shell_payload() -> dict[str, Any]:
@@ -566,7 +581,7 @@ def shell_payload() -> dict[str, Any]:
 
     reg = I.registry()
     n_verified = sum(1 for i in reg.values() if i.spec_verified)
-    broker, broker_ok = _broker_probe_cached(CX)
+    broker, broker_ok, conn = _broker_probe_cached(CX)
 
     entry_reasons: list[str] = []
     if n_verified < len(reg):
@@ -588,6 +603,7 @@ def shell_payload() -> dict[str, Any]:
             "and explicit configuration; the badge is computed server-side, never a UI toggle."
         ),
         "account_alias": ledger_root().name or "local ledger",
+        "connection": conn,
         "approvals_pending": 0,
         "approvals_note": "Approval registry not built (Phase 3). None pending.",
         "services": {

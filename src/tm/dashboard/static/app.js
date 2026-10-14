@@ -519,26 +519,169 @@ function renderSummary(sh, cap, out) {
   });
 }
 
-function renderAnnunciators(items) {
-  const ul = $("annunciators");
+/* Broker connection card on the Command Center. The full table lives in System Operations;
+ * this is the at-a-glance version the opening page needs. */
+function renderConnection(conn, brokerSvc) {
+  const mount = $("conn-card");
+  mount.replaceChildren();
+  if (!conn) {
+    mount.appendChild(el("div", { class: "an-detail" },
+      (brokerSvc && brokerSvc.detail) || "Connection status unavailable."));
+    return;
+  }
+  const head = el("div", { class: "conn-head" });
+  head.appendChild(el("span", { class: "lamp " + (conn.socket_open ? "ok" : "down"), "aria-hidden": "true" }));
+  head.appendChild(el("span", { class: conn.socket_open ? "" : "conn-down" },
+    conn.socket_open ? "socket open" : "disconnected"));
+  mount.appendChild(head);
+  mount.appendChild(el("div", { class: "an-detail" }, conn.headline));
+
+  const kv = el("div", { class: "keyval" });
+  const rows = [
+    ["Endpoint", `${conn.host}:${conn.port}`],
+    ["Mode (configured)", conn.mode_configured],
+    ["Mode (from port)", conn.mode_inferred_from_port + (conn.mode_mismatch ? " — MISMATCH" : "")],
+    ["Gateway", conn.gateway],
+    ["Read-only", conn.readonly ? "yes" : "no"],
+    ["ib_async", conn.ib_async_installed ? "installed" : "not installed"],
+  ];
+  for (const [k, v] of rows) {
+    const r = el("div", { class: "kv" });
+    r.appendChild(el("span", { class: "k" }, k));
+    r.appendChild(el("span", { class: "v" }, v));
+    kv.appendChild(r);
+  }
+  mount.appendChild(kv);
+  for (const w of conn.warnings || []) {
+    mount.appendChild(el("div", { class: "conn-warn" }, w));
+  }
+  const link = el("button", { type: "button", class: "btn-quiet" }, "Full details in System Operations →");
+  link.addEventListener("click", () => showView("ops"));
+  mount.appendChild(link);
+}
+
+/* Compact one-line-per-item system state; the detail rides in a tooltip.
+ * The actionable subset of these drives the attention queue in the header. */
+function renderSysstate(items) {
+  const ul = $("sysstate");
   ul.replaceChildren();
-  // Attention ordering: blocking states first, then warnings, then healthy context.
   const rank = { critical: 0, serious: 1, warning: 2, good: 3 };
   items = [...items].sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9));
   for (const a of items) {
-    const li = el("li");
-    const lamp = el("span", { class: "lamp " + a.status, "aria-hidden": "true" });
-    li.appendChild(lamp);
-    const body = el("div");
-    body.appendChild(el("div", { class: "an-label" }, a.label));
-    const v = el("div", { class: "an-value" + (a.status === "critical" ? " is-critical" : "") });
-    // Status is never colour-alone: critical carries a text cue too.
-    v.textContent = (a.status === "critical" ? "blocked — " : "") + a.value;
-    body.appendChild(v);
-    if (a.detail) body.appendChild(el("div", { class: "an-detail" }, a.detail));
-    li.appendChild(body);
+    const li = el("li", { tabindex: 0 });
+    li.appendChild(el("span", { class: "lamp " + a.status, "aria-hidden": "true" }));
+    li.appendChild(el("span", { class: "ss-label" }, a.label));
+    li.appendChild(el("span", { class: "ss-value" + (a.status === "critical" ? " is-critical" : "") },
+      (a.status === "critical" ? "blocked — " : "") + a.value));
+    if (a.detail) attachTip(li, [{ value: "", name: a.detail }], a.label);
     ul.appendChild(li);
   }
+}
+
+/* ----------------------------------------------------------- attention queue
+ * One item at a time, worked in severity order, from the header chip. Showing an item never
+ * resolves it: the queue re-derives from server state on every refresh. */
+
+let ATTN = { items: [], i: 0 };
+
+function renderAttention(items) {
+  const rank = { critical: 0, serious: 1, warning: 2 };
+  ATTN.items = items
+    .filter((a) => a.status in rank)
+    .sort((a, b) => rank[a.status] - rank[b.status]);
+  ATTN.i = Math.min(ATTN.i, Math.max(0, ATTN.items.length - 1));
+  const chip = $("attn-chip");
+  chip.textContent = "Attention: " + ATTN.items.length;
+  chip.classList.toggle("has-items", ATTN.items.length > 0);
+  if (!$("attn-pop").hidden) showAttnItem(ATTN.i);
+}
+
+function showAttnItem(i) {
+  const body = $("attn-body");
+  body.replaceChildren();
+  if (!ATTN.items.length) {
+    $("attn-pos").textContent = "Nothing needs attention";
+    body.appendChild(el("div", { class: "an-detail" },
+      "No critical or warning states. The System state list on the Command Center shows the healthy items."));
+    $("attn-prev").disabled = true;
+    $("attn-next").disabled = true;
+    return;
+  }
+  ATTN.i = Math.max(0, Math.min(i, ATTN.items.length - 1));
+  const a = ATTN.items[ATTN.i];
+  $("attn-pos").textContent = `Item ${ATTN.i + 1} of ${ATTN.items.length} — severity order`;
+  const head = el("div", { class: "attn-item-head" });
+  head.appendChild(el("span", { class: "lamp " + a.status, "aria-hidden": "true" }));
+  head.appendChild(el("strong", {}, a.label));
+  head.appendChild(el("span", { class: "attn-sev" }, a.status));
+  body.appendChild(head);
+  body.appendChild(el("div", { class: "attn-val" }, a.value));
+  body.appendChild(el("div", { class: "attn-fix" }, a.detail || ""));
+  $("attn-prev").disabled = ATTN.i === 0;
+  $("attn-next").disabled = ATTN.i >= ATTN.items.length - 1;
+}
+
+function toggleAttn(open) {
+  const pop = $("attn-pop");
+  const show = open === undefined ? pop.hidden : open;
+  pop.hidden = !show;
+  $("attn-chip").setAttribute("aria-expanded", show ? "true" : "false");
+  if (show) showAttnItem(ATTN.i);
+}
+
+/* ----------------------------------------------------------- trades blotter
+ * The main interface: every trade the engine took, live sim or demo, newest first.
+ * Rows open the full decision card. An empty blotter says how to start one. */
+
+function renderTrades() {
+  const trades = STATE.decisions
+    .filter((r) => r.action === "trade")
+    .sort((a, b) => (b.ts_utc || "").localeCompare(a.ts_utc || ""));
+  const open = trades.filter((r) => !(r.process_label || "").trim() && num(r.outcome_r) === null);
+
+  $("trades-sub").textContent = STATE.is_demo
+    ? "Synthetic demo trades, labelled as such — the panels working, not evidence of anything."
+    : trades.length
+      ? "Simulated trades from this ledger. No broker execution path exists."
+      : "No trades in this ledger yet.";
+
+  const stats = $("trades-stats");
+  stats.replaceChildren();
+  const sumRisk = open.reduce((s, r) => s + (num(r.risk_currency) || 0), 0);
+  const resolved = trades.filter((r) => num(r.outcome_r) !== null);
+  const totR = resolved.reduce((s, r) => s + num(r.outcome_r), 0);
+  for (const [k, v, cls] of [
+    ["Open positions", String(open.length), ""],
+    ["Risk at work", open.length ? fmt.usd(sumRisk) : "$0", ""],
+    ["Closed trades", String(resolved.length), ""],
+    ["Net result", resolved.length ? fmt.r(totR) : "—", resolved.length ? (totR >= 0 ? "good" : "bad") : ""],
+  ]) {
+    const i = el("div", { class: "kvi" });
+    i.appendChild(el("div", { class: "k" }, k));
+    i.appendChild(el("div", { class: "v " + cls }, v));
+    stats.appendChild(i);
+  }
+
+  const cols = [
+    { label: "When", render: (r) => fmt.ts(r.ts_utc) },
+    { label: "Symbol", key: "symbol" },
+    { label: "Playbook", key: "playbook" },
+    { label: "Size", num: true, key: "size" },
+    { label: "Entry", num: true, key: "entry_price" },
+    { label: "Stop", num: true, key: "stop_price" },
+    { label: "Target", num: true, key: "target_price" },
+    { label: "Risk", num: true, render: (r) => (num(r.risk_currency) === null ? "—" : fmt.usd(num(r.risk_currency))) },
+    { label: "Status", render: (r) => {
+      const o = num(r.outcome_r);
+      if (o !== null) return fmt.r(o);
+      return (r.process_label || "").trim() ? (r.process_label || "") : "open";
+    } },
+  ];
+  $("trades").replaceChildren(table(cols, trades.slice(0, 200), {
+    onClick: (r) => openCard(r.decision_id),
+    empty: "No trades yet. Start a simulation (python tools/simulate.py --ledger <dir> --bars 1500) " +
+      "or open the demo ledger to see the blotter working.",
+  }));
 }
 
 function meter(name, value, label, segments, note) {
@@ -1096,7 +1239,10 @@ async function load() {
     $("demo-banner").hidden = true;
   }
 
-  renderAnnunciators(STATE.annunciators);
+  renderConnection(STATE.shell.connection, STATE.shell.services.broker);
+  renderSysstate(STATE.annunciators);
+  renderAttention(STATE.annunciators);
+  renderTrades();
   renderCapital(STATE.capital);
   renderCalibration(STATE.calibration, STATE.thresholds);
   renderMiss(STATE.miss_direction);
@@ -1125,7 +1271,13 @@ function applyTheme(t) {
 $("refresh").addEventListener("click", load);
 $("card-close").addEventListener("click", closeCard);
 $("card-backdrop").addEventListener("click", closeCard);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCard(); });
+$("attn-chip").addEventListener("click", () => toggleAttn());
+$("attn-close").addEventListener("click", () => toggleAttn(false));
+$("attn-prev").addEventListener("click", () => showAttnItem(ATTN.i - 1));
+$("attn-next").addEventListener("click", () => showAttnItem(ATTN.i + 1));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { closeCard(); toggleAttn(false); }
+});
 for (const id of ["f-action", "f-playbook", "f-symbol", "f-flagged"]) {
   $(id).addEventListener("change", renderDecisions);
 }

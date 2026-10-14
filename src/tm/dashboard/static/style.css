@@ -31,6 +31,11 @@
 
 * { box-sizing: border-box; }
 
+/* The hidden attribute must always win. Without this, any class that sets display
+ * (.card { display:flex }, .hero-body { display:grid }) silently overrides [hidden] and a
+ * "closed" dialog renders as an empty panel — the first visual review caught exactly that. */
+[hidden] { display: none !important; }
+
 html { -webkit-text-size-adjust: 100%; }
 
 body {
@@ -694,6 +699,68 @@ tbody tr.clickable:hover, tbody tr.clickable:focus-visible { background: var(--g
   border-radius: var(--radius-control);
   padding: 0.9rem 1rem;
   overflow-x: auto;
+}
+
+/* ------------------------------------------------------- broker card + system state */
+
+.conncard { display: grid; gap: 0.5rem; margin-bottom: 1.4rem; }
+.conncard .conn-head { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; font-size: var(--fs-grid); }
+.conncard .conn-down { color: var(--negative); }
+.conncard .conn-warn {
+  border-left: 2px solid var(--warning);
+  padding-left: 0.6rem;
+  font-size: var(--fs-meta);
+  color: var(--warning);
+  line-height: 1.45;
+}
+.conncard .btn-quiet { justify-self: start; padding-left: 0; }
+
+.sysstate { list-style: none; margin: 0; padding: 0; }
+.sysstate li {
+  display: flex; align-items: baseline; gap: 0.5rem;
+  padding: 0.38rem 0;
+  border-top: 1px solid var(--grid);
+  font-size: var(--fs-meta);
+}
+.sysstate li:first-child { border-top: 0; }
+.sysstate .lamp { align-self: center; }
+.sysstate .ss-label { color: var(--text-secondary); white-space: nowrap; }
+.sysstate .ss-value { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+.sysstate .ss-value.is-critical { color: var(--critical); font-weight: 500; }
+
+/* ------------------------------------------------------- attention queue */
+
+.btn.chipbtn.has-items { border-color: var(--warning); color: var(--warning); }
+
+.attn-pop {
+  position: fixed;
+  top: calc(var(--h-header) + var(--h-opsstrip) + 8px);
+  right: 12px;
+  width: min(30rem, calc(100% - 2rem));
+  background: var(--surface-raised);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-dialog);
+  z-index: 45;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
+  padding: 0.8rem 1rem 1rem;
+}
+.attn-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.7rem; }
+.attn-pos { font-size: var(--fs-meta); color: var(--text-muted); }
+.attn-nav { display: flex; gap: 0.4rem; }
+.attn-item-head { display: flex; align-items: center; gap: 0.5rem; font-size: var(--fs-body); }
+.attn-item-head .attn-sev {
+  margin-left: auto;
+  font-size: 11px; font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--text-muted);
+}
+.attn-val { margin-top: 0.35rem; font-variant-numeric: tabular-nums; font-size: var(--fs-grid); }
+.attn-fix {
+  margin-top: 0.5rem;
+  border-left: 2px solid var(--accent);
+  padding-left: 0.7rem;
+  font-size: var(--fs-grid);
+  color: var(--text-secondary);
+  line-height: 1.5;
 }
 
 /* ------------------------------------------------------- readiness */

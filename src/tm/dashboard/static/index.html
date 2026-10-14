@@ -38,6 +38,7 @@
   </nav>
   <div class="topbar-actions">
     <button id="palette-open" type="button" class="btn-quiet" title="Command palette (Ctrl+K)">Ctrl+K</button>
+    <button id="attn-chip" type="button" class="btn chipbtn" aria-haspopup="dialog" aria-expanded="false" title="Open the attention queue">Attention: &mdash;</button>
     <button id="approvals-chip" type="button" class="btn-quiet chipbtn" title="">Approvals: 0</button>
     <button id="pause-btn" type="button" class="btn pause" title="">Pause entries</button>
     <span id="stamp" class="stamp">&mdash;</span>
@@ -49,6 +50,19 @@
 <!-- ===================== operations strip (28px) ===================== -->
 <div id="opsstrip" class="opsstrip" role="status" aria-label="Service health and entry permission"></div>
 
+<!-- attention queue: one item at a time, worked in severity order -->
+<div id="attn-pop" class="attn-pop" hidden role="dialog" aria-label="Attention queue" aria-modal="false">
+  <div class="attn-head">
+    <span id="attn-pos" class="attn-pos">&mdash;</span>
+    <div class="attn-nav">
+      <button id="attn-prev" type="button" class="btn-quiet">&larr; previous</button>
+      <button id="attn-next" type="button" class="btn">Next item &rarr;</button>
+      <button id="attn-close" type="button" class="btn-quiet" aria-label="Close">Close</button>
+    </div>
+  </div>
+  <div id="attn-body" class="attn-body"></div>
+</div>
+
 <!-- ===================== COMMAND CENTER ===================== -->
 <div class="view" id="view-command">
 
@@ -56,19 +70,29 @@
   <div id="summary-strip" class="summary-strip" aria-label="Account and pool summary"></div>
 
   <div class="shell">
-    <!-- attention rail -->
+    <!-- broker / capital rail -->
     <aside class="rail" aria-labelledby="rail-h">
-      <h2 id="rail-h" class="rail-title">Attention</h2>
-      <p class="rail-note">Blocking states first. Acknowledging an item never fixes it; critical items stay until resolved.</p>
-      <ul id="annunciators" class="annun"></ul>
+      <h2 id="rail-h" class="rail-title">Broker &mdash; IBKR</h2>
+      <div id="conn-card" class="conncard"></div>
 
       <h2 class="rail-title">Capital &amp; risk</h2>
       <p class="rail-note">The mandate's numbers. Two separate figures: one governs loss, one governs exposure. The spec's 5%-pool policy is an unresolved readiness item (C4), not these numbers.</p>
       <div id="capital" class="capital"></div>
+
+      <h2 class="rail-title">System state</h2>
+      <ul id="sysstate" class="sysstate"></ul>
     </aside>
 
-    <!-- production evidence column -->
+    <!-- production column: trades first -->
     <main class="main">
+
+      <!-- trades blotter -->
+      <section class="panel" aria-labelledby="trades-h">
+        <h2 id="trades-h">Trades</h2>
+        <p class="sub" id="trades-sub"></p>
+        <div id="trades-stats" class="kv-grid"></div>
+        <div id="trades" class="table-wrap tall"></div>
+      </section>
 
       <!-- engine / AI activity -->
       <section class="panel" id="run-panel" aria-labelledby="run-h">
