@@ -1,0 +1,71 @@
+/* AUTO TRADE STUDIO: visual tokens only. Never use tokens as trading-policy values. */
+:root {
+  color-scheme: dark;
+  --at-bg: #0c1017;
+  --at-surface-0: #101620;
+  --at-surface-1: #151d28;
+  --at-surface-2: #1c2735;
+  --at-surface-selected: #193044;
+  --at-border: #2c394b;
+  --at-border-subtle: #223043;
+  --at-text: #e8eef7;
+  --at-text-secondary: #acb9cc;
+  --at-text-muted: #8d9cb2;
+  --at-accent: #70d5e5;
+  --at-accent-soft: #173540;
+  --at-up: #70dfb0;
+  --at-down: #ff8e9b;
+  --at-warning: #f4c576;
+  --at-danger: #ff8e9b;
+  --at-info: #8fb9ff;
+  --at-focus: #a9d8ff;
+  --at-series-1: #70d5e5;
+  --at-series-2: #f4c576;
+  --at-series-3: #adadff;
+  --at-series-4: #86c9fa;
+  --at-series-5: #d7a5e8;
+  --at-series-6: #cbd18d;
+  --at-chart-bg: #101720;
+  --at-grid: #202c3b;
+  --at-font-ui: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --at-font-number: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --at-font-xs: 11px;
+  --at-font-sm: 12px;
+  --at-font-body: 13px;
+  --at-font-control: 14px;
+  --at-font-section: 16px;
+  --at-font-title: 22px;
+  --at-leading: 1.45;
+  --at-space-1: 4px;
+  --at-space-2: 8px;
+  --at-space-3: 12px;
+  --at-space-4: 16px;
+  --at-space-5: 20px;
+  --at-space-6: 24px;
+  --at-space-8: 32px;
+  --at-gap: 6px;
+  --at-radius-sm: 4px;
+  --at-radius-md: 6px;
+  --at-radius-lg: 8px;
+  --at-row-compact: 28px;
+  --at-row-comfortable: 34px;
+  --at-control-height: 32px;
+  --at-header-height: 54px;
+  --at-context-height: 38px;
+  --at-footer-height: 24px;
+  --at-inspector-width: 360px;
+  --at-browser-width: 248px;
+  --at-rail-width: 48px;
+  --at-z-base: 0;
+  --at-z-sticky: 10;
+  --at-z-popover: 40;
+  --at-z-dialog: 80;
+  --at-z-incident: 100;
+  --at-motion-fast: 120ms;
+}
+[data-density="comfortable"] { --at-font-body: 14px; --at-row-compact: 34px; }
+.at-numeric { font-variant-numeric: tabular-nums lining-nums; }
+.at-panel { background: var(--at-surface-0); border: 1px solid var(--at-border-subtle); border-radius: var(--at-radius-md); min-width: 0; min-height: 0; }
+.at-focusable:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--at-focus); outline-offset: 3px; }
+.at-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+@media (prefers-reduced-motion: reduce) { :root { --at-motion-fast: 0ms; } *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }

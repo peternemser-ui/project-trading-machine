@@ -355,6 +355,7 @@
           <div class="viewswitch" role="tablist" aria-label="Editor views">
             <button class="vbtn is-on" data-gview="describe" role="tab" aria-selected="true">Describe</button>
             <button class="vbtn" data-gview="configure" role="tab" aria-selected="false">Configure</button>
+            <button class="vbtn" data-gview="chart" role="tab" aria-selected="false">Chart</button>
             <button class="vbtn" data-gview="visual" role="tab" aria-selected="false">Visual rules</button>
             <button class="vbtn" data-gview="code" role="tab" aria-selected="false">Code</button>
           </div>
@@ -367,6 +368,7 @@
             aria-label="Mechanism specification (markdown)"></textarea>
         </div>
         <div id="g-configure" class="gview" hidden></div>
+        <div id="g-chart" class="gview" hidden></div>
         <div id="g-visual" class="gview" hidden></div>
         <pre id="g-code" class="gview codeview" hidden></pre>
 
@@ -417,11 +419,15 @@
 <div id="newstrat-pop" class="palette newstrat-pop" hidden role="dialog" aria-modal="true" aria-label="New strategy">
   <div class="ns-body">
     <h2>New strategy</h2>
-    <label class="ns-field">Name
+    <fieldset class="ns-field">
+      <legend>Research templates — mechanism pre-written, still DRAFT / UNVALIDATED</legend>
+      <div id="ns-templates"></div>
+    </fieldset>
+    <label class="ns-field" id="ns-title-field">Name
       <input id="ns-title" type="text" maxlength="60" placeholder="e.g. Quiet-market fade" autocomplete="off">
     </label>
     <fieldset class="ns-field">
-      <legend>Engine</legend>
+      <legend>Blank engine</legend>
       <div id="ns-engines"></div>
     </fieldset>
     <div class="ns-actions">

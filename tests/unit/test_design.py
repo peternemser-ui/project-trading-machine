@@ -130,6 +130,84 @@ def test_rsi_reversion_engine_is_available_and_builds():
                     shutil.rmtree(p, ignore_errors=True)
 
 
+def _cleanup(draft_id: str) -> None:
+    import shutil
+
+    try:
+        DS.archive(draft_id)
+    except KeyError:
+        pass
+    arch = DS.drafts_root() / "_archive"
+    if arch.exists():
+        for p in arch.iterdir():
+            if p.name.startswith(draft_id):
+                shutil.rmtree(p, ignore_errors=True)
+
+
+def test_research_templates_create_prewritten_drafts():
+    """The studio package's TPL-A/TPL-B arrive as ordinary drafts with the mechanism already
+    written — because a strategy without a written mechanism is not promotable at any Sharpe."""
+    from tm.alpha.sleeves.donchian_breakout import DonchianBreakout
+    from tm.alpha.sleeves.macd_trend import MacdTrend
+
+    cat = {t["key"]: t for t in DS.template_catalog()}
+    assert set(cat) == {"tpl_a", "tpl_b"}
+    assert cat["tpl_a"]["engine"] == "donchian_breakout"
+    assert cat["tpl_b"]["engine"] == "macd_trend"
+
+    with pytest.raises(ValueError, match="unknown template"):
+        DS.create_from_template("nope")
+
+    doc = DS.create_from_template("tpl_a")
+    try:
+        md = DS.spec_markdown(doc["id"])
+        assert "Mechanism" in md and "DRAFT / UNVALIDATED" in md
+        sl = DS.build_sleeve(doc)
+        assert isinstance(sl, DonchianBreakout)
+        assert sl.context_tf == "1h" and sl.setup_tf == "15m"
+        assert sl.atr_stop_multiple == 2.0 and sl.trail_atr_multiple == 3.0
+        events = [h["event"] for h in DS.history(doc["id"])]
+        assert "created_from_template" in events
+    finally:
+        _cleanup(doc["id"])
+
+    doc_b = DS.create_from_template("tpl_b")
+    try:
+        assert isinstance(DS.build_sleeve(doc_b), MacdTrend)
+    finally:
+        _cleanup(doc_b["id"])
+
+
+def test_design_preview_payload_is_honest_and_complete():
+    """The chart preview serves the engine's own series and pre-gate markers, labelled
+    synthetic, and every marker indexes a bar inside the served window."""
+    import json
+
+    from tm.dashboard import views
+
+    doc = DS.create_from_template("tpl_a")
+    try:
+        pv = views.design_preview(doc["id"])
+        assert pv["synthetic"] is True
+        assert "SYNTHETIC" in pv["note"] and "pre-gate" in pv["note"]
+        assert pv["timeframes"] == {"context": "1h", "setup": "15m"}
+        n = len(pv["bars"])
+        assert n > 100
+        ids = [o["id"] for o in pv["overlays"]]
+        assert ids == ["ema_trend", "donchian_upper_prev", "donchian_lower_prev"]
+        for o in pv["overlays"]:
+            assert len(o["values"]) == n
+        for m in pv["markers"]:
+            assert 0 <= m["i"] < n
+            assert m["side"] in ("long", "short")
+            assert m["entry"] is not None and m["stop"] is not None
+        json.dumps(pv)  # must be JSON-serialisable (NaN-free)
+        with pytest.raises(ValueError, match="universe"):
+            views.design_preview(doc["id"], symbol="MGC")
+    finally:
+        _cleanup(doc["id"])
+
+
 def test_ai_proposal_patch_is_validated_like_a_human_edit(draft):
     """The collaborator's output obeys store.validate_patch; a bad patch is flagged, not applied."""
     errors = DS.validate_patch(draft, {"params": {"dev_atr_trigger": "lots"}})

@@ -34,7 +34,9 @@ from tm.instruments import Instrument
 
 #: Bumped whenever a feature definition changes meaning. Stamped into every feature set, so a
 #: stored decision can always be traced to the feature semantics that produced it.
-FEATURE_VERSION = "1.0.0"
+#: 1.1.0: added ema_trend (+distance/slope), prior-window Donchian breakout levels and
+#: transition state, and MACD with crossover state. No existing feature changed meaning.
+FEATURE_VERSION = "1.1.0"
 
 #: Minimum bars before any feature is emitted. Insufficient history is a gate, not a reason to
 #: shorten the lookback (gate: data_integrity.min_bars_for_features).
@@ -81,6 +83,18 @@ REGISTRY: dict[str, FeatureDef] = {
         FeatureDef("efficiency_ratio", "Net move / summed absolute moves (0..1)", "ohlcv.close", None, "ratio"),
         FeatureDef("donchian_pos", "Position in the N-bar high-low channel (0..1)", "ohlcv.hl", None, "ratio"),
         FeatureDef("trend_state", "up | down | range", "ema_spread_atr", None, "state"),
+        # --- trend direction / breakout (feature contracts from the AUTO TRADE STUDIO
+        # --- package, 2026-10-16; completed bars only, prior-window Donchian) ---
+        FeatureDef("ema_trend", "EMA, trend span (directional filter)", "ohlcv.close", None, "level"),
+        FeatureDef("ema_trend_dist_atr", "(close - ema_trend) in ATR units", "ema_trend", None, "ratio"),
+        FeatureDef("ema_trend_slope_atr", "(ema_trend[t] - ema_trend[t-k]) in ATR units", "ema_trend", None, "ratio"),
+        FeatureDef("donchian_upper_prev", "Max high of the PRIOR n bars — the tested bar is excluded from its own channel", "ohlcv.hl", None, "level"),
+        FeatureDef("donchian_lower_prev", "Min low of the PRIOR n bars — the tested bar is excluded from its own channel", "ohlcv.hl", None, "level"),
+        FeatureDef("donchian_break", "long | short | none — a TRANSITION into the breakout on this completed close, not a level being continuously exceeded", "donchian_upper_prev", None, "state"),
+        FeatureDef("macd", "EMA(fast) - EMA(slow) of close", "ohlcv.close", None, "level"),
+        FeatureDef("macd_signal", "EMA(signal span) of MACD", "macd", None, "level"),
+        FeatureDef("macd_hist", "MACD - signal", "macd", None, "level"),
+        FeatureDef("macd_cross", "golden | death | none — MACD crossed its signal on this completed bar", "macd_hist", None, "state"),
         # --- mean reversion ---------------------------------------------
         FeatureDef("anchor_ewma", "EWMA price anchor", "ohlcv.close", None, "level"),
         FeatureDef("dev_atr", "(close - anchor) in ATR units", "anchor_ewma", None, "zscore"),
@@ -214,6 +228,15 @@ class FeatureParams:
     bb_window: int = 20
     bb_sigma: float = 2.0
     volume_median_window: int = 40
+    # Studio package contracts (research starting values, not claims of optimal settings):
+    # EMA(50) direction with slope over k=3 completed bars; prior-20-bar breakout channel;
+    # MACD 12/26/9.
+    trend_ema_span: int = 50
+    trend_slope_bars: int = 3
+    breakout_window: int = 20
+    macd_fast: int = 12
+    macd_slow: int = 26
+    macd_signal: int = 9
     bars_per_year: float = 252.0 * 23.0  # near-24/5 default; overridden per instrument
 
     def to_dict(self) -> dict[str, Any]:
@@ -232,6 +255,12 @@ class FeatureParams:
             "bb_window": self.bb_window,
             "bb_sigma": self.bb_sigma,
             "volume_median_window": self.volume_median_window,
+            "trend_ema_span": self.trend_ema_span,
+            "trend_slope_bars": self.trend_slope_bars,
+            "breakout_window": self.breakout_window,
+            "macd_fast": self.macd_fast,
+            "macd_slow": self.macd_slow,
+            "macd_signal": self.macd_signal,
             "bars_per_year": self.bars_per_year,
         }
 
@@ -309,6 +338,53 @@ def compute_frame(
     out["donchian_pos"] = ((c - ll) / span).clip(0.0, 1.0)
 
     out["trend_state"] = _classify_trend(out["ema_spread_atr"], out["efficiency_ratio"])
+
+    # --- trend direction filter (studio contract: EMA span 50, slope over k completed bars) --
+    ema_t = c.ewm(span=p.trend_ema_span, adjust=False, min_periods=p.trend_ema_span).mean()
+    out["ema_trend"] = ema_t
+    out["ema_trend_dist_atr"] = (c - ema_t) / out["atr_14"]
+    out["ema_trend_slope_atr"] = (ema_t - ema_t.shift(p.trend_slope_bars)) / out["atr_14"]
+
+    # --- prior-window Donchian breakout (studio contract) ----------------
+    # The tested bar is EXCLUDED from its own channel: at bar t the levels come from bars
+    # [t-n, t-1]. A channel that includes the tested bar's own high can never be broken by it,
+    # and a channel recomputed including t is the subtle variant of the same error.
+    up_prev = h.shift(1).rolling(p.breakout_window, min_periods=p.breakout_window).max()
+    lo_prev = l.shift(1).rolling(p.breakout_window, min_periods=p.breakout_window).min()
+    out["donchian_upper_prev"] = up_prev
+    out["donchian_lower_prev"] = lo_prev
+    # Transition semantics: the break fires on the completed close that first exceeds the
+    # level, not continuously while price stays beyond it. Strict inequality: touching the
+    # level exactly is not a break.
+    above = c > up_prev
+    below = c < lo_prev
+    break_known = (
+        up_prev.notna() & lo_prev.notna()
+        & up_prev.shift(1).notna() & lo_prev.shift(1).notna()
+    )
+    brk = np.where(
+        above & ~above.shift(1, fill_value=False), "long",
+        np.where(below & ~below.shift(1, fill_value=False), "short", "none"),
+    )
+    out["donchian_break"] = pd.Series(brk, index=c.index).where(break_known, other="unknown")
+
+    # --- MACD (studio contract: 12/26/9, shared explicit seeding) --------
+    macd = (
+        c.ewm(span=p.macd_fast, adjust=False, min_periods=p.macd_fast).mean()
+        - c.ewm(span=p.macd_slow, adjust=False, min_periods=p.macd_slow).mean()
+    )
+    macd_sig = macd.ewm(span=p.macd_signal, adjust=False, min_periods=p.macd_signal).mean()
+    out["macd"] = macd
+    out["macd_signal"] = macd_sig
+    out["macd_hist"] = macd - macd_sig
+    hist_pos = out["macd_hist"] > 0
+    hist_neg = out["macd_hist"] < 0
+    cross_known = out["macd_hist"].notna() & out["macd_hist"].shift(1).notna()
+    crossed = np.where(
+        hist_pos & ~hist_pos.shift(1, fill_value=False), "golden",
+        np.where(hist_neg & ~hist_neg.shift(1, fill_value=False), "death", "none"),
+    )
+    out["macd_cross"] = pd.Series(crossed, index=c.index).where(cross_known, other="unknown")
 
     # --- mean reversion -------------------------------------------------
     anchor = c.ewm(halflife=p.anchor_halflife, adjust=False, min_periods=p.anchor_halflife).mean()

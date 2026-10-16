@@ -732,6 +732,12 @@ function selectG(kind, id) {
   $("g-visual").replaceChildren(el("p", { class: "cap" },
     "Open this tab to derive the rule table from a live pipeline run."));
   $("g-visual").dataset.loaded = "";
+  const gc = $("g-chart");
+  gc.replaceChildren(el("p", { class: "cap" },
+    "Open this tab to chart the strategy's own indicators and signal markers on synthetic bars."));
+  gc.dataset.loaded = "";
+  delete gc.dataset.symbol;
+  delete gc.dataset.regime;
 
   // Actions only make sense on drafts; they stay visible and say why otherwise.
   for (const [bid, why] of [
@@ -761,10 +767,11 @@ function showGView(name) {
     b.classList.toggle("is-on", on);
     b.setAttribute("aria-selected", on ? "true" : "false");
   }
-  for (const v of ["describe", "configure", "visual", "code"]) {
+  for (const v of ["describe", "configure", "chart", "visual", "code"]) {
     $("g-" + v).hidden = v !== name;
   }
   if (name === "visual" && !$("g-visual").dataset.loaded) renderVisual();
+  if (name === "chart" && !$("g-chart").dataset.loaded) renderChart();
 }
 
 function engineOf(doc) {
@@ -922,6 +929,35 @@ async function renderVisual() {
     `Derived from a live evaluation on ${symbol} (${d.data_source}). These are the real ` +
     "conditions with your current thresholds — change them in Configure, not here. " +
     "Global safety policies (gates, sizing, checkers) apply after this logic and are not removable."));
+
+  // Device rack: one compact device per feature the engine read in this evaluation, with the
+  // timeframe it was read on, the value it saw, and whether its test passed. Values come from
+  // the pipeline run above — a device never computes its own number (H8).
+  const tfOf = { context: doc.context_tf || (d.timeframes || {}).context,
+                 setup: doc.setup_tf || (d.timeframes || {}).setup,
+                 trigger: doc.trigger_tf || (d.timeframes || {}).trigger };
+  const seen = new Map();
+  for (const c of d.conditions) {
+    const key = `${c.tier}:${c.feature}`;
+    if (!seen.has(key)) seen.set(key, { feature: c.feature, tier: c.tier, observed: c.observed, tests: [] });
+    seen.get(key).tests.push(c);
+  }
+  if (seen.size) {
+    const rack = el("div", { class: "device-rack", role: "list", "aria-label": "Indicator devices" });
+    for (const dev of seen.values()) {
+      const card = el("div", { class: "device", role: "listitem" });
+      const head = el("div", { class: "dev-head" });
+      head.appendChild(el("span", { class: "dev-k mono" }, dev.feature));
+      head.appendChild(el("span", { class: "dev-tf" }, tfOf[dev.tier] || dev.tier));
+      card.appendChild(head);
+      card.appendChild(el("div", { class: "dev-v mono" }, String(dev.observed)));
+      const ok = dev.tests.every((t) => t.passed);
+      card.appendChild(chip(ok ? "pass" : "stop"));
+      rack.appendChild(card);
+    }
+    vis.appendChild(rack);
+  }
+
   const tiers = { context: [], setup: [], trigger: [] };
   for (const c of d.conditions) (tiers[c.tier] || tiers.setup).push(c);
   const labels = {
@@ -958,9 +994,263 @@ async function renderVisual() {
   vis.appendChild(ex);
 }
 
+/* Chart preview: candles, the strategy's OWN indicator series, and pre-gate signal markers,
+ * all computed server-side from the same deterministic feature frames the pipeline reads.
+ * Explicitly synthetic; a marker means "the conditions passed here", never "a trade happened".
+ * Studio package V01/V03/V04 at the P1 (synthetic fixtures) level. */
+
+let GCHART = null; // last preview payload, kept so a theme flip can redraw with fresh colors
+
+async function renderChart() {
+  const mount = $("g-chart");
+  const doc = findDoc(GSEL);
+  if (!doc) return;
+  const name = GSEL.kind === "draft" ? doc.id : doc.name;
+  const symbol = mount.dataset.symbol && doc.universe.includes(mount.dataset.symbol)
+    ? mount.dataset.symbol : doc.universe[0];
+  const regime = mount.dataset.regime || "";
+  mount.replaceChildren(el("p", { class: "cap" }, "Computing the synthetic preview…"));
+  let d;
+  try {
+    d = await postJSON("/api/design/preview", { id: name, symbol, regime });
+  } catch (e) {
+    mount.replaceChildren(el("div", { class: "empty" }, "Preview failed: " + e.message));
+    return;
+  }
+  mount.dataset.loaded = "1";
+  GCHART = d;
+  drawPreview(mount, d, doc);
+}
+
+function redrawDesignCharts() {
+  const mount = $("g-chart");
+  if (mount && GCHART && mount.dataset.loaded && GSEL) {
+    const doc = findDoc(GSEL);
+    if (doc) drawPreview(mount, GCHART, doc);
+  }
+}
+
+function drawPreview(mount, d, doc) {
+  mount.replaceChildren();
+
+  // Controls: viewing preferences only — they re-run the synthetic preview, nothing else.
+  const ctl = el("div", { class: "chart-controls" });
+  const symSel = el("select", { "aria-label": "Preview instrument" });
+  for (const s of doc.universe) {
+    const o = el("option", { value: s }, s);
+    if (s === d.symbol) o.selected = true;
+    symSel.appendChild(o);
+  }
+  const regSel = el("select", { "aria-label": "Synthetic regime" });
+  for (const r of ["trending", "mean_reverting", "regime_switching", "noise"]) {
+    const o = el("option", { value: r }, r.replace("_", " "));
+    if (r === d.regime) o.selected = true;
+    regSel.appendChild(o);
+  }
+  symSel.addEventListener("change", () => { mount.dataset.symbol = symSel.value; renderChart(); });
+  regSel.addEventListener("change", () => { mount.dataset.regime = regSel.value; renderChart(); });
+  ctl.appendChild(symSel);
+  ctl.appendChild(regSel);
+  ctl.appendChild(el("span", { class: "chip warn" }, "SYNTHETIC"));
+  ctl.appendChild(el("span", { class: "cap" },
+    `${d.timeframes.setup} bars · context ${d.timeframes.context} from completed bars only · seed ${d.seed}`));
+  mount.appendChild(ctl);
+
+  const bars = d.bars;
+  const n = bars.length;
+  if (!n) {
+    mount.appendChild(el("div", { class: "empty" }, "No bars to draw."));
+    return;
+  }
+
+  const SVG = "http://www.w3.org/2000/svg";
+  const W = 880, PRICE_H = 280, PANE_H = 96, AXIS = 54, GAP = 26, BOT = 22;
+  const H = PRICE_H + GAP + PANE_H + BOT;
+  const pw = W - AXIS - 8;
+  const x = (i) => AXIS + (i + 0.5) * (pw / n);
+
+  // Price scale covers highs/lows plus every visible overlay value.
+  let lo = Infinity, hi = -Infinity;
+  for (const b of bars) { if (b.l !== null) lo = Math.min(lo, b.l); if (b.h !== null) hi = Math.max(hi, b.h); }
+  for (const ov of d.overlays) for (const v of ov.values) if (v !== null) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  const pad = (hi - lo) * 0.05 || 1;
+  lo -= pad; hi += pad;
+  const y = (v) => PRICE_H - ((v - lo) / (hi - lo)) * (PRICE_H - 8) - 4;
+
+  const svgEl = document.createElementNS(SVG, "svg");
+  svgEl.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svgEl.setAttribute("role", "img");
+  svgEl.setAttribute("aria-label",
+    `Synthetic ${d.regime} preview of ${d.playbook} on ${d.symbol}: ${n} ${d.timeframes.setup} candles, ` +
+    `${d.markers.length} pre-gate signal markers. Marker details are in the table below the chart.`);
+
+  const txt = (xx, yy, s, anchor, color) => {
+    const t = document.createElementNS(SVG, "text");
+    t.setAttribute("x", xx); t.setAttribute("y", yy);
+    t.setAttribute("font-size", "11"); t.setAttribute("fill", color || css("--text-muted"));
+    if (anchor) t.setAttribute("text-anchor", anchor);
+    t.setAttribute("font-variant-numeric", "tabular-nums");
+    t.textContent = s;
+    return t;
+  };
+  const line = (x1, y1, x2, y2, stroke, wpx, dash) => {
+    const l = document.createElementNS(SVG, "line");
+    l.setAttribute("x1", x1); l.setAttribute("y1", y1);
+    l.setAttribute("x2", x2); l.setAttribute("y2", y2);
+    l.setAttribute("stroke", stroke); l.setAttribute("stroke-width", wpx || 1);
+    if (dash) l.setAttribute("stroke-dasharray", dash);
+    return l;
+  };
+
+  // Gridlines + y labels (price).
+  for (let g = 0; g <= 4; g++) {
+    const v = lo + ((hi - lo) * g) / 4;
+    svgEl.appendChild(line(AXIS, y(v), W - 4, y(v), css("--hairline"), 1));
+    svgEl.appendChild(txt(AXIS - 6, y(v) + 4, v.toPrecision(6), "end"));
+  }
+  // x labels: a handful of timestamps along the bottom.
+  for (let g = 0; g < 4; g++) {
+    const i = Math.floor((n - 1) * (g / 3));
+    svgEl.appendChild(txt(x(i), H - 6, bars[i].ts.slice(5, 16).replace("T", " "), g === 0 ? "start" : g === 3 ? "end" : "middle"));
+  }
+
+  // Candles. Up and down differ by color AND by body fill (down bodies are solid, up bodies
+  // keep a visible outline), so direction survives a monochrome rendering.
+  const bw = Math.max(1.5, (pw / n) * 0.62);
+  const up = css("--positive"), down = css("--negative");
+  bars.forEach((b, i) => {
+    if (b.o === null || b.c === null) return;
+    const rising = b.c >= b.o;
+    const col = rising ? up : down;
+    svgEl.appendChild(line(x(i), y(b.h), x(i), y(b.l), col, 1));
+    const r = document.createElementNS(SVG, "rect");
+    const top = y(Math.max(b.o, b.c)), bot = y(Math.min(b.o, b.c));
+    r.setAttribute("x", x(i) - bw / 2); r.setAttribute("y", top);
+    r.setAttribute("width", bw); r.setAttribute("height", Math.max(1, bot - top));
+    r.setAttribute("fill", rising ? css("--surface-panel") : col);
+    r.setAttribute("stroke", col); r.setAttribute("stroke-width", "1");
+    svgEl.appendChild(r);
+  });
+
+  // Overlays: the strategy's own series. Slot colors in fixed order; channel-style series
+  // (prior-window Donchian levels) draw as muted steps so the breakout level reads as a level.
+  const slotColors = [css("--series-1"), css("--axis"), css("--axis")];
+  d.overlays.forEach((ov, oi) => {
+    const isChannel = ov.id.startsWith("donchian_");
+    const p = document.createElementNS(SVG, "path");
+    let dstr = "", pen = false;
+    ov.values.forEach((v, i) => {
+      if (v === null) { pen = false; return; } // a gap stays a gap — never joined as observed
+      dstr += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+      pen = true;
+    });
+    p.setAttribute("d", dstr);
+    p.setAttribute("fill", "none");
+    p.setAttribute("stroke", isChannel ? css("--axis") : slotColors[Math.min(oi, 2)]);
+    p.setAttribute("stroke-width", isChannel ? 1.25 : 2);
+    if (isChannel) p.setAttribute("stroke-dasharray", "5,3");
+    svgEl.appendChild(p);
+  });
+
+  // Signal markers: shape + position + color encode side (triangle below lows for long,
+  // above highs for short), each with a native tooltip and a surface ring.
+  for (const m of d.markers) {
+    const b = bars[m.i];
+    if (!b) continue;
+    const isLong = m.side === "long";
+    const my = isLong ? y(b.l) + 14 : y(b.h) - 14;
+    const t = document.createElementNS(SVG, "path");
+    const s = 7;
+    t.setAttribute("d", isLong
+      ? `M${x(m.i)},${my - s} L${x(m.i) - s},${my + s} L${x(m.i) + s},${my + s} Z`
+      : `M${x(m.i)},${my + s} L${x(m.i) - s},${my - s} L${x(m.i) + s},${my - s} Z`);
+    t.setAttribute("fill", isLong ? up : down);
+    t.setAttribute("stroke", css("--surface-panel"));
+    t.setAttribute("stroke-width", "2");
+    const title = document.createElementNS(SVG, "title");
+    title.textContent = `${m.side} signal (pre-gate) ${m.ts} · entry ${m.entry} · stop ${m.stop}`;
+    t.appendChild(title);
+    svgEl.appendChild(t);
+  }
+
+  // Indicator pane, sharing the x axis.
+  const py0 = PRICE_H + GAP;
+  let plo = Infinity, phi = -Infinity;
+  for (const se of d.pane.series) for (const v of se.values) if (v !== null) { plo = Math.min(plo, v); phi = Math.max(phi, v); }
+  if (plo !== Infinity) {
+    const ppad = (phi - plo) * 0.08 || 1;
+    plo -= ppad; phi += ppad;
+    const py = (v) => py0 + PANE_H - ((v - plo) / (phi - plo)) * (PANE_H - 6) - 3;
+    svgEl.appendChild(txt(AXIS, py0 - 6, d.pane.label, "start", css("--text-secondary")));
+    svgEl.appendChild(line(AXIS, py0, W - 4, py0, css("--hairline"), 1));
+    svgEl.appendChild(line(AXIS, py0 + PANE_H, W - 4, py0 + PANE_H, css("--hairline"), 1));
+    if (plo < 0 && phi > 0) svgEl.appendChild(line(AXIS, py(0), W - 4, py(0), css("--axis"), 1, "2,3"));
+    svgEl.appendChild(txt(AXIS - 6, py(phi) + 8, phi.toPrecision(3), "end"));
+    svgEl.appendChild(txt(AXIS - 6, py(plo), plo.toPrecision(3), "end"));
+    const paneColors = [css("--series-1"), css("--warning"), css("--text-muted")];
+    d.pane.series.forEach((se, si) => {
+      const p = document.createElementNS(SVG, "path");
+      let dstr = "", pen = false;
+      se.values.forEach((v, i) => {
+        if (v === null) { pen = false; return; }
+        dstr += `${pen ? "L" : "M"}${x(i).toFixed(1)},${py(v).toFixed(1)}`;
+        pen = true;
+      });
+      p.setAttribute("d", dstr);
+      p.setAttribute("fill", "none");
+      p.setAttribute("stroke", paneColors[Math.min(si, 2)]);
+      p.setAttribute("stroke-width", si === 0 ? 2 : 1.5);
+      svgEl.appendChild(p);
+    });
+  }
+
+  const wrap = el("div", { class: "gchart" });
+  wrap.appendChild(svgEl);
+  mount.appendChild(wrap);
+
+  // Legend + provenance, in text — color is never the only channel.
+  const leg = el("p", { class: "cap" });
+  const parts = [];
+  for (const ov of d.overlays) parts.push(ov.id);
+  for (const se of d.pane.series) parts.push(se.id);
+  leg.textContent =
+    `Overlays: ${parts.join(", ") || "none"} — the series this engine actually reads, from the same ` +
+    `feature frames the pipeline evaluates. ▲ below a bar = long signal, ▼ above = short, both pre-gate. ${d.note}`;
+  mount.appendChild(leg);
+
+  // Accessible/table alternative for the markers.
+  const det = el("details");
+  det.appendChild(el("summary", {}, `${d.markers.length} pre-gate signal markers (table)`));
+  if (d.markers.length) {
+    const cols = [
+      { label: "Bar close (UTC)", key: "ts" },
+      { label: "Side", key: "side" },
+      { label: "Entry", render: (m) => String(m.entry) },
+      { label: "Stop", render: (m) => String(m.stop) },
+    ];
+    det.appendChild(window.TM.table(cols, d.markers, { empty: "No signals in this window." }));
+  } else {
+    det.appendChild(el("p", { class: "cap" },
+      "No signals fired in this window. A high no-trade rate is expected and is not a malfunction."));
+  }
+  mount.appendChild(det);
+}
+
 // ----- new strategy dialog
 
 function openNewStrat() {
+  const tbox = $("ns-templates");
+  tbox.replaceChildren();
+  (GD.templates || []).forEach((t) => {
+    const lab = el("label", { class: "ns-engine" });
+    const r = el("input", { type: "radio", name: "ns-engine", value: "template:" + t.key });
+    lab.appendChild(r);
+    const body = el("div");
+    body.appendChild(el("strong", {}, t.title));
+    body.appendChild(el("div", { class: "d-sub" }, `${t.engine} engine · ${t.summary}`));
+    lab.appendChild(body);
+    tbox.appendChild(lab);
+  });
   const box = $("ns-engines");
   box.replaceChildren();
   GD.engines.forEach((e, i) => {
@@ -987,10 +1277,13 @@ function closeNewStrat() {
 
 async function createStrat() {
   const title = $("ns-title").value.trim();
-  const engine = (document.querySelector("input[name=ns-engine]:checked") || {}).value;
-  if (!title) { $("ns-title").focus(); return; }
+  const picked = (document.querySelector("input[name=ns-engine]:checked") || {}).value || "";
+  const isTemplate = picked.startsWith("template:");
+  if (!isTemplate && !title) { $("ns-title").focus(); return; }
   try {
-    const doc = await postJSON("/api/design/create", { title, engine });
+    const doc = await postJSON("/api/design/create", isTemplate
+      ? { template: picked.slice("template:".length) }
+      : { title, engine: picked });
     closeNewStrat();
     PLAYBOOKS = null; // the Desk's playbook list must refetch to include the draft
     GD = await getJSON("/api/design");
@@ -1441,4 +1734,4 @@ function barChartSimple(mount, items) {
   mount.appendChild(svgEl);
 }
 
-window.TM.views = { initDesk, initLab, initAdmin, initRun, initDesign, initReadiness };
+window.TM.views = { initDesk, initLab, initAdmin, initRun, initDesign, initReadiness, redrawDesignCharts };

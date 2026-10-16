@@ -1,0 +1,23 @@
+Build the AUTO TRADE STUDIO upgrade described in docs/auto-trade-studio/CLAUDE_CODE_BUILD_INSTRUCTIONS.md.
+
+First read:
+1. reference/AUTO_TRADE_SPEC_v1.md
+2. CLAUDE_CODE_BUILD_INSTRUCTIONS.md
+3. ACCEPTANCE_TESTS.md
+4. UI_TOKENS.css and CONTRACTS.ts
+5. SOURCES.md
+Open AUTO_TRADE_STUDIO_PREVIEW.html as the visual reference. It is an offline synthetic-data UI concept, not a backtested strategy or production code.
+
+Goal: transform my existing local Windows Interactive Brokers application into a modern, dark, chart-first trading workstation inspired by Ableton Live's synchronized tracks, FL Studio's compact mixer, Bitwig's modular editor, and Logic's grid-based organization. Borrow workflow patterns, not vendor graphics. I want substantial interactive charting, not a long generic dashboard.
+
+Keep four workspaces: Command Center, Trading Desk, Strategy Studio (Trading System Design Center), and Strategy Lab. Include linked candlestick/line charts, strategy/trade/protection lanes on a shared timeline, a replay transport, visual indicator devices, a typed node-based strategy builder, a capital/risk mixer, parameter heatmaps, equity/drawdown views, and a context-sensitive Claude/decision inspector. Windows and layouts should detach and persist across my two differently scaled monitors.
+
+Implement an EMA50 hourly direction + prior-20-bar fifteen-minute Donchian breakout + ATR risk research template, with dual-timeframe MACD as a competing template. ADX, VWAP, and relative volume are individually tested optional additions, not compulsory indicators on every trade. All are unvalidated research candidates. Use completed-bar and availability-time semantics with identical feature calculations in replay/backtest/live. Do not invent probabilities or results.
+
+Preserve the baseline's approval, capital-pool/loss-impairment, privacy, protection, Friday exit-only, and weekend-flat rules. Five-year backtesting is mandatory; paper trading is optional. Parameter/allocation changes are constrained by approved envelopes. Production commands go through the independent deterministic policy/risk/order coordinator. A chart click, hidden lane, replay Play button, graph wire, or mixer fader must never bypass it. Protection cannot depend on Claude or the UI remaining open.
+
+Inspect the repository and preserve working architecture/data. Record unresolved production values as readiness gates rather than inventing approval. Do not enable live trading, change real account settings, buy subscriptions, or send private documents while implementing.
+
+Create a feature branch. Run existing tests. Implement P0 and P1 first, then progress through the scoped milestones. Deliver working interactive screens and tests, not only a plan. Use explicitly labeled synthetic fixtures until real read-only adapters are available. Reuse existing frameworks; evaluate the suggested chart/docking/graph libraries only where compatible and verify their current APIs/licenses.
+
+At the end of each milestone report implemented features, exact tests run, screenshots at the target logical sizes, known stubs, and remaining production blockers. Do not call an untested broker safeguard complete because a mock UI worked.

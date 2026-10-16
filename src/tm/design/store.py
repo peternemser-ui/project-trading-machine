@@ -23,6 +23,8 @@ from pathlib import Path
 from typing import Any
 
 from tm.alpha.sleeves import Sleeve, all_sleeves
+from tm.alpha.sleeves.donchian_breakout import DonchianBreakout
+from tm.alpha.sleeves.macd_trend import MacdTrend
 from tm.alpha.sleeves.range_fade import RangeFade
 from tm.alpha.sleeves.rsi_reversion import RsiReversion
 from tm.alpha.sleeves.trend_follow import TrendFollow
@@ -39,12 +41,16 @@ ENGINES: dict[str, type[Sleeve]] = {
     "range_fade": RangeFade,
     "trend_follow": TrendFollow,
     "rsi_reversion": RsiReversion,
+    "donchian_breakout": DonchianBreakout,
+    "macd_trend": MacdTrend,
 }
 
 ENGINE_LABELS = {
     "range_fade": "Mean reversion — fade a stretched move back to its anchor",
     "trend_follow": "Trend following — ride a persistent directional move",
     "rsi_reversion": "Wilder RSI reversion — multi-timeframe RSI extremes, fade back to the anchor",
+    "donchian_breakout": "Breakout — 1h EMA-trend permission, first 15m close beyond the prior 20-bar extreme",
+    "macd_trend": "Dual-timeframe MACD — 1h zero+signal permission, fresh 15m signal-line cross",
 }
 
 #: One-line meaning per tunable threshold, shown next to the input in Configure.
@@ -73,6 +79,8 @@ PARAM_NOTES: dict[str, str] = {
     "rsi_extreme_floor": "Setup: RSI below this is exhaustion — more likely information, no trade",
     "rsi_extreme_ceiling": "Setup: RSI above this is exhaustion on the short side",
     "dev_atr_min": "Setup: price must actually be displaced this many ATRs — RSI alone is not a stretch",
+    "ctx_dist_min": "Context: price must be this many ATRs beyond the trend EMA (0 = any separation)",
+    "ctx_slope_min": "Context: minimum trend-EMA slope in ATRs over the slope window (0 = any agreeing slope)",
 }
 
 
@@ -153,6 +161,131 @@ Status: `draft` · Engine: {engine} · Created: {date}
 A fit with no mechanism is not promotable at any Sharpe. Fill this section in before
 tuning a single parameter.
 """
+
+
+#: Pre-written research strategies from the AUTO TRADE STUDIO build package (2026-10-16).
+#: Each arrives as a normal draft — same engine classes, same validation, same H12 trial
+#: logging — but with its mechanism spec already written, because a strategy without a written
+#: mechanism is not promotable at any Sharpe. All are DRAFT / UNVALIDATED by definition.
+RESEARCH_TEMPLATES: dict[str, dict[str, Any]] = {
+    "tpl_a": {
+        "title": "TPL-A EMA Donchian ATR baseline",
+        "engine": "donchian_breakout",
+        "summary": (
+            "1h EMA50 direction with agreeing slope permits; first completed 15m close beyond "
+            "the prior 20-bar extreme enters; 2.0x entry-ATR stop, 3.0x frozen trail. The "
+            "baseline the challenger is measured against."
+        ),
+        "spec": """# TPL-A — EMA + Donchian + ATR baseline
+
+Status: `draft` · Engine: donchian_breakout · Source: AUTO TRADE STUDIO build package, 2026-10-16
+
+**DRAFT / UNVALIDATED.** Building this template does not approve it. No synthetic output counts
+as validation. It earns promotion through Module 10 like everything else, or it stays research.
+
+## 1. Mechanism — why this should work, written before any statistics
+
+*The claim.* A medium-horizon positioning adjustment (the 1h EMA-trend with agreeing slope)
+proceeds through intraday consolidation-then-expansion cycles. The first completed 15m close
+beyond the prior 20-bar extreme, in the direction the higher frame already permits, marks the
+expansion phase beginning. The entry requires a TRANSITION into the breakout — the first
+completed close beyond the level — never continuous re-entry while the condition stays true.
+
+*Who is on the other side, and why they lose.* Traders who faded the consolidation range
+(selling its top, buying its bottom) are forced to cover as the range resolves; resting stops
+beyond the 20-bar extreme accelerate the move. Their loss is structural: they were positioned
+for continuation of the range, and the higher-frame trend made that the lower-probability read.
+
+*Why the edge should persist.* Range-fading intraday is perpetually popular because it wins
+often; the occasional forced unwind against a higher-frame trend is the fat tail those traders
+systematically underweight. The cost of harvesting it (entering on strength) feels bad enough
+that it stays under-crowded.
+
+*When it should stop working.* In persistent chop (no 1h trend), breakouts are noise — the
+context tier must refuse. If breakout slippage rises (crowding, thinner books), the edge-to-cost
+gate (H15) should refuse before the P&L says so. Structural change in session liquidity
+(e.g., venue microstructure changes) invalidates the measured cost model and demotes per §2.2.
+
+## 2. Pre-registered structure
+
+- Direction: latest confirmed 1h close vs EMA50 with agreeing slope (k=3 completed bars).
+  Both or no permission.
+- Entry: first completed 15m close beyond the prior-20-bar Donchian level (tested bar excluded
+  from its own channel; exact touch is not a break).
+- Risk: 2.0x entry-ATR(15m) hard stop; 3.0x entry-ATR chandelier trail frozen at entry,
+  one-way, never looser than the hard stop. Research seeds, not live defaults.
+- No fixed target: the right tail carries the expectancy. Trend-invalidation exits are
+  separately-identified variants, not silent changes to this benchmark.
+- One position per strategy/instrument; no pyramiding; no reversal without a separately
+  approved exit/entry sequence.
+- ADX / VWAP / relative-volume filters are OFF. Each is a separate ablation experiment with
+  identical costs and risk policy (H12: each is a new trial).
+""",
+    },
+    "tpl_b": {
+        "title": "TPL-B dual timeframe MACD challenger",
+        "engine": "macd_trend",
+        "summary": (
+            "1h MACD above zero AND above signal permits; fresh 15m signal-line cross enters. "
+            "Identical universe, sizing, costs and protection to TPL-A — the signal is the only "
+            "variable."
+        ),
+        "spec": """# TPL-B — dual-timeframe MACD challenger
+
+Status: `draft` · Engine: macd_trend · Source: AUTO TRADE STUDIO build package, 2026-10-16
+
+**DRAFT / UNVALIDATED.** The challenger exists to be compared against TPL-A under identical
+universe, sizing, costs, stop and trail policy. Single-timeframe MACD is the control experiment.
+
+## 1. Mechanism — why this should work, written before any statistics
+
+*The claim.* The same consolidation-then-expansion claim as TPL-A, read through momentum
+structure instead of price levels. 1h MACD above zero: a medium trend exists. Above its signal:
+momentum is accelerating rather than fading. A fresh 15m signal-line cross in that direction
+times the expansion resuming. Zero-line and signal-line requirements are SEPARATE conditions —
+they fail for different reasons (no trend vs trend pausing) and the inspector must show which.
+
+*Who is on the other side, and why they lose.* As TPL-A: counter-trend participants positioned
+for the pullback to continue, unwinding as entry-frame momentum turns back in the trend
+direction.
+
+*Why the edge should persist / when it stops.* Same persistence argument and the same failure
+modes as TPL-A; additionally, MACD is slower than a price-level break, so if the comparison
+shows TPL-B systematically enters later at worse prices for no reduction in false starts, the
+challenger loses and is shelved — a failed-results-shelf entry, not a deleted experiment.
+
+## 2. Pre-registered structure
+
+- 1h permission: MACD > 0 AND MACD > signal on the last confirmed hourly bar (inverse for
+  shorts). Two distinct conditions.
+- 15m entry: crossover from at/below to above the signal (inverse for shorts) ON a completed
+  bar while permission is active.
+- MACD 12/26/9 on both intervals initially (feature-layer contract).
+- Risk policy identical to TPL-A: 2.0x entry-ATR(15m) stop, 3.0x frozen chandelier trail, no
+  fixed target, one position per instrument.
+- Opposing-MACD exits are a separately identified variation, never a silent default.
+""",
+    },
+}
+
+
+def template_catalog() -> list[dict[str, Any]]:
+    return [
+        {"key": k, "title": t["title"], "engine": t["engine"],
+         "engine_label": ENGINE_LABELS[t["engine"]], "summary": t["summary"]}
+        for k, t in RESEARCH_TEMPLATES.items()
+    ]
+
+
+def create_from_template(key: str) -> dict[str, Any]:
+    """Instantiate a research template as an ordinary draft with its mechanism pre-written."""
+    t = RESEARCH_TEMPLATES.get(key)
+    if t is None:
+        raise ValueError(f"unknown template {key!r}; known: {sorted(RESEARCH_TEMPLATES)}")
+    doc = create(t["title"], t["engine"])
+    (_dir(doc["id"]) / "spec.md").write_text(t["spec"], encoding="utf-8")
+    _log_history(doc["id"], {"rev": 1, "event": "created_from_template", "template": key})
+    return doc
 
 
 def create(title: str, engine: str) -> dict[str, Any]:

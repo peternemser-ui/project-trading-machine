@@ -1,0 +1,172 @@
+[
+  {
+    "check": "operations: render",
+    "pass": true,
+    "canvas_count": 4
+  },
+  {
+    "check": "desk: render",
+    "pass": true,
+    "canvas_count": 4
+  },
+  {
+    "check": "studio: render",
+    "pass": true,
+    "canvas_count": 1
+  },
+  {
+    "check": "lab: render",
+    "pass": true,
+    "canvas_count": 2
+  },
+  {
+    "check": "Candle/line toggle",
+    "pass": true
+  },
+  {
+    "check": "Overlay toggle",
+    "pass": true
+  },
+  {
+    "check": "Instrument selection",
+    "pass": true
+  },
+  {
+    "check": "Replay seek",
+    "pass": true
+  },
+  {
+    "check": "Replay step",
+    "pass": true
+  },
+  {
+    "check": "Replay play/pause",
+    "pass": true
+  },
+  {
+    "check": "Over-cap draft visible",
+    "pass": true
+  },
+  {
+    "check": "Draft-only allocation preview",
+    "pass": true
+  },
+  {
+    "check": "Broker failure message",
+    "pass": true
+  },
+  {
+    "check": "Protection failure message",
+    "pass": true
+  },
+  {
+    "check": "Node inspector",
+    "pass": true
+  },
+  {
+    "check": "Visual/rules view",
+    "pass": true
+  },
+  {
+    "check": "Heatmap drilldown",
+    "pass": true
+  },
+  {
+    "check": "Chart data table",
+    "pass": true
+  },
+  {
+    "check": "Viewport 1440\u00d7900 DPR1",
+    "pass": true,
+    "dimensions": {
+      "bodyWidth": 1440,
+      "winWidth": 1440,
+      "footerBottom": 900,
+      "winHeight": 900,
+      "canvases": [
+        {
+          "w": 599,
+          "h": 329
+        },
+        {
+          "w": 323,
+          "h": 160
+        },
+        {
+          "w": 323,
+          "h": 127
+        },
+        {
+          "w": 754,
+          "h": 140
+        }
+      ]
+    }
+  },
+  {
+    "check": "Viewport 2560\u00d71440 DPR1.5",
+    "pass": true,
+    "dimensions": {
+      "bodyWidth": 2560,
+      "winWidth": 2560,
+      "footerBottom": 1440,
+      "winHeight": 1440,
+      "canvases": [
+        {
+          "w": 1868,
+          "h": 1198
+        },
+        {
+          "w": 1009,
+          "h": 620
+        },
+        {
+          "w": 1009,
+          "h": 506
+        },
+        {
+          "w": 2625,
+          "h": 311
+        }
+      ]
+    }
+  },
+  {
+    "check": "Viewport 2560\u00d71600 DPR1",
+    "pass": true,
+    "dimensions": {
+      "bodyWidth": 2560,
+      "winWidth": 2560,
+      "footerBottom": 1600,
+      "winHeight": 1600,
+      "canvases": [
+        {
+          "w": 1246,
+          "h": 958
+        },
+        {
+          "w": 672,
+          "h": 500
+        },
+        {
+          "w": 672,
+          "h": 410
+        },
+        {
+          "w": 1750,
+          "h": 207
+        }
+      ]
+    }
+  },
+  {
+    "check": "No JavaScript page errors",
+    "pass": true,
+    "errors": []
+  },
+  {
+    "check": "No external network requests",
+    "pass": true,
+    "requests": []
+  }
+]

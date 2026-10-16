@@ -903,3 +903,38 @@ tbody tr.clickable:hover, tbody tr.clickable:focus-visible { background: var(--g
   .topbar-actions, .filters, .table-toggle { display: none; }
   .rail { position: static; }
 }
+
+/* Design Center: chart preview and indicator device rack (studio package, 2026-10-16). */
+.chart-controls {
+  display: flex; align-items: center; gap: 0.6rem; margin: 0.4rem 0 0.6rem;
+  flex-wrap: wrap;
+}
+.chart-controls select {
+  height: var(--control-h); background: var(--surface-raised); color: var(--text-primary);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-control);
+  font-size: var(--fs-grid); padding: 0 0.4rem;
+}
+.gchart { overflow-x: auto; }
+.gchart svg { width: 100%; max-width: 100%; height: auto; display: block; }
+.gchart + .cap { margin-top: 0.3rem; }
+#g-chart details { margin-top: 0.5rem; }
+#g-chart summary { cursor: pointer; color: var(--text-secondary); font-size: var(--fs-grid); }
+
+.device-rack {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+  gap: 0.5rem; margin: 0.6rem 0 0.8rem;
+}
+.device {
+  background: var(--surface-raised); border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control); padding: 0.45rem 0.55rem;
+  display: flex; flex-direction: column; gap: 0.25rem;
+}
+.dev-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+.dev-k { font-size: var(--fs-meta); color: var(--text-secondary); overflow-wrap: anywhere; }
+.dev-tf {
+  font-size: var(--fs-meta); color: var(--text-muted);
+  border: 1px solid var(--border-subtle); border-radius: 3px; padding: 0 0.3rem;
+  white-space: nowrap;
+}
+.dev-v { font-size: var(--fs-body); color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.device .chip { align-self: flex-start; }

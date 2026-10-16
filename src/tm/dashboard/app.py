@@ -590,7 +590,13 @@ async def design_create(request: Request) -> JSONResponse:
 
     body = await _json_body(request)
     try:
-        return JSONResponse(views.design_create(str(body.get("title", "")), str(body.get("engine", ""))))
+        return JSONResponse(
+            views.design_create(
+                title=str(body.get("title", "")),
+                engine=str(body.get("engine", "")),
+                template=str(body.get("template", "")),
+            )
+        )
     except (KeyError, ValueError) as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -648,6 +654,24 @@ async def design_simulate(request: Request) -> JSONResponse:
             views.design_simulate(
                 str(body.get("id", "")),
                 bars=int(body.get("bars", 1200)),
+                regime=str(body.get("regime", "")),
+            )
+        )
+    except (KeyError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.post("/api/design/preview")
+async def design_preview(request: Request) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    body = await _json_body(request)
+    try:
+        return JSONResponse(
+            views.design_preview(
+                str(body.get("id", "")),
+                symbol=str(body.get("symbol", "")),
                 regime=str(body.get("regime", "")),
             )
         )

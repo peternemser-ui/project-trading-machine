@@ -312,3 +312,37 @@ def resample(df: pd.DataFrame, target: Timeframe | str) -> pd.DataFrame:
         .reset_index()
     )
     return out.loc[:, list(BAR_COLUMNS)]
+
+
+def closed_context_indices(
+    ctx_ts: "pd.Series | pd.DatetimeIndex",
+    ctx_tf: Timeframe | str,
+    setup_ts: "pd.Series | pd.DatetimeIndex",
+    setup_tf: Timeframe | str,
+) -> "np.ndarray":
+    """For each setup bar, the index of the latest context bar whose window has CLOSED by the
+    time that setup bar closes. -1 where no context bar has closed yet.
+
+    Bars are left-labelled: a bar stamped ``ts`` covers ``[ts, ts + tf)`` and is only usable
+    once that window has elapsed. Selecting the context bar by *open* time (``ctx_ts <=
+    setup_ts``) picks the bar still forming around the decision instant — and when that bar was
+    aggregated over the full series, as every precomputed backtest frame is, the decision reads
+    up to one whole context window of the future. A 1h decision against a 1d context frame saw
+    the rest of the day. This is the S12-class lookahead ("at 10:15 a 10:00-11:00 bar is not
+    available"), and every context lookup must route through here.
+    """
+    import numpy as np
+
+    ctx_close = pd.DatetimeIndex(ctx_ts).asi8 + Timeframe(ctx_tf).minutes * 60_000_000_000
+    decision = pd.DatetimeIndex(setup_ts).asi8 + Timeframe(setup_tf).minutes * 60_000_000_000
+    return np.searchsorted(ctx_close, decision, side="right") - 1
+
+
+def closed_context_index(
+    ctx_ts: "pd.Series | pd.DatetimeIndex",
+    ctx_tf: Timeframe | str,
+    bar_ts: "pd.Timestamp",
+    setup_tf: Timeframe | str,
+) -> int:
+    """Scalar form of :func:`closed_context_indices` for one setup bar."""
+    return int(closed_context_indices(ctx_ts, ctx_tf, [bar_ts], setup_tf)[0])

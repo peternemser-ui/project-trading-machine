@@ -330,3 +330,46 @@ screen and block the corresponding live configuration.
 The spec's own constraint is honoured: this adoption authorizes interface and architecture work
 only. It does not authorize live trading, data purchases, email delivery, or broker connection
 changes.
+
+### 2026-10-16 - AUTO TRADE STUDIO package adopted as research input; context lookahead fixed
+**Supersedes nothing in sections 0-5.** The operator supplied the AUTO TRADE STUDIO build
+package (vendored at `docs/auto-trade-studio/`, edition 1.1). Adopted from it in this change:
+the indicator computation contracts (section 9 of the package), two research strategy
+templates, and the chart-first Design Center direction. Its capital-policy and schedule
+conflicts with the mandate remain C4/C5, unchanged.
+
+**1. Context-bar lookahead found and fixed.** The simulator (`exec/engine.py` FeatureCache)
+and both dashboard evaluation paths selected the higher-timeframe context bar by OPEN time
+(`ctx_ts <= setup_ts`). With left-labelled bars and frames precomputed over the full series,
+that handed every decision the context bar still FORMING around it - a 1h decision against a
+1d context read the rest of its own day. This is the S12 class of error the package's
+acceptance tests name ("at 10:15 a 10:00-11:00 bar is not available"). All context lookups now
+route through `tm.data.store.closed_context_indices`, which requires the context window to have
+closed by the setup bar's close. Consequence stated plainly: **every simulation result produced
+before this date overstated the context tier's information and is void as evidence.** The sim
+ledgers are scratch and regenerable; nothing in the real decision ledger was live.
+
+**2. Feature version 1.1.0.** Added, per the package's contracts, with completed-bar
+semantics: `ema_trend` (span 50) with `ema_trend_dist_atr` and `ema_trend_slope_atr` (k=3);
+`donchian_upper_prev`/`donchian_lower_prev`/`donchian_break` - the prior-20-bar channel that
+EXCLUDES the tested bar, with transition (not state) break semantics and strict inequality;
+`macd`/`macd_signal`/`macd_hist`/`macd_cross` (12/26/9, cross-on-this-completed-bar). No
+existing feature changed meaning. New lookbacks are pre-registered defaults, not tuned values.
+
+**3. Two engine templates, DRAFT / UNVALIDATED.** `donchian_breakout` (package TPL-A: 1h
+EMA50 direction + agreeing slope permits; first completed 15m close beyond the prior-20-bar
+extreme enters; 2.0x entry-ATR stop, 3.0x frozen non-loosening trail, no fixed target) and
+`macd_trend` (package TPL-B: 1h MACD zero-line AND signal-line permission as separate
+conditions; fresh 15m signal-line cross enters; risk policy identical to TPL-A so the signal is
+the only variable). Both are Design Center engines like `rsi_reversion` - absent from the
+playbook registry, reachable only as drafts, promotable only through Module 10. Instantiated as
+drafts `tpl_a_ema_donchian_atr_baseline` and `tpl_b_dual_timeframe_macd_challenger` with their
+mechanisms written before any statistics. ADX/VWAP/relative-volume filters are deliberately
+OFF pending ablation experiments (each is a new trial under H12).
+
+**4. Design Center additions.** Research-template gallery (a template arrives as an ordinary
+draft - same validation, same H12 trial logging); a Chart tab serving candles, the engine's own
+indicator series and PRE-GATE signal markers from the same deterministic feature frames the
+pipeline reads (labelled SYNTHETIC, markers labelled "conditions passed", never "trade");
+an indicator device rack on the Visual rules tab reading values from a live pipeline run (H8:
+a device never computes its own number). No promote/trade-live control exists in the editor.

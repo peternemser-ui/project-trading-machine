@@ -76,13 +76,17 @@ class FeatureCache:
     _ctx_index: list[int] = field(default_factory=list)
 
     def __post_init__(self) -> None:
-        ctx_ts = self.context["ts"].to_numpy()
-        setup_ts = self.setup["ts"].to_numpy()
-        # searchsorted gives the count of context bars at or before each setup bar; minus one
-        # is the index of the latest closed one. Vectorised, so this is a single pass.
-        import numpy as np
+        # The latest context bar whose window has CLOSED by each setup bar's close. The first
+        # version selected by open time (ctx_ts <= setup_ts), which hands the decision the
+        # context bar still forming around it — and since the context frame is precomputed over
+        # the full series, that bar already contains up to one whole context window of the
+        # future. A 1h decision against a 1d context saw the rest of its own day. Lookahead,
+        # found while implementing the studio package's S12 acceptance test.
+        from tm.data.store import closed_context_indices
 
-        self._ctx_index = (np.searchsorted(ctx_ts, setup_ts, side="right") - 1).tolist()
+        self._ctx_index = closed_context_indices(
+            self.context["ts"], self.context_tf, self.setup["ts"], self.setup_tf
+        ).tolist()
 
     def context_index(self, i: int) -> int:
         return self._ctx_index[i] if 0 <= i < len(self._ctx_index) else -1

@@ -1,0 +1,102 @@
+{
+  "package": "AUTO TRADE STUDIO",
+  "edition": "1.1 visual-workflow addendum",
+  "date": "2026-10-16",
+  "purpose": "Claude Code build instructions and offline synthetic UI concept",
+  "live_authorization": false,
+  "additional_acceptance_scenarios": 68,
+  "baseline_acceptance_scenarios": 48,
+  "preview_checks_passed": 23,
+  "files": [
+    {
+      "path": "ACCEPTANCE_TESTS.md",
+      "bytes": 10734,
+      "sha256": "edd26fdee5e78214fc2e52b0692770f6423261007e6e1f7419a1c2ab186c02b8"
+    },
+    {
+      "path": "AUTO_TRADE_STUDIO_PREVIEW.html",
+      "bytes": 56154,
+      "sha256": "76e85f80449637fa1e0b1e0d37f85bbddf55a59bb2ed882cb92f14da9724512c"
+    },
+    {
+      "path": "BUILD_INSTRUCTIONS.html",
+      "bytes": 56667,
+      "sha256": "86e5b8feba99c9aaf3075ffa8ba1a06af762056e86c00ed2b77f54d7fa6b37ce"
+    },
+    {
+      "path": "CLAUDE_CODE_BUILD_INSTRUCTIONS.md",
+      "bytes": 48329,
+      "sha256": "032e5458cd8c7aabf9bae3f2c303ac2cc2440b763cac32f66a34b59cc4bf0427"
+    },
+    {
+      "path": "CONTRACTS.ts",
+      "bytes": 9820,
+      "sha256": "70d8e4308711b1f5a12a6a3392f5ba6a43d0e633fc2d6d9867efd92b63ca77d7"
+    },
+    {
+      "path": "PASTE_INTO_CLAUDE_CODE.txt",
+      "bytes": 3207,
+      "sha256": "1f8985fee5216f23cd9c6fd9d79af9d9a0ddc0d4b4668368cb3f0a07f0c00484"
+    },
+    {
+      "path": "README.md",
+      "bytes": 2707,
+      "sha256": "59156f014cc25d3db1a4a3e5f3571ba57dc3499e04529bc6910b8e02dde83e9d"
+    },
+    {
+      "path": "SOURCES.md",
+      "bytes": 4783,
+      "sha256": "41106cc5f8a0ef8151cc9d7d75322ffb156ac14b0c5a7ea7a6ccb5758b55a929"
+    },
+    {
+      "path": "UI_TOKENS.css",
+      "bytes": 2585,
+      "sha256": "048f3f8f115e3562a432901440b5a112fe7506b6e799f6fd44c462f9860a8fee"
+    },
+    {
+      "path": "qa/PREVIEW_QA.md",
+      "bytes": 2781,
+      "sha256": "5b1065b5302bad4d5023877764da896f9060808ce1e4f9b4d05f27b5bee663d2"
+    },
+    {
+      "path": "qa/desk_1600.png",
+      "bytes": 259223,
+      "sha256": "49cbea05a773bcb86b0070d3310f9bc61a2a2e1b4346f8b218a9e31d52848555"
+    },
+    {
+      "path": "qa/lab_1600.png",
+      "bytes": 248391,
+      "sha256": "f9c5efa1a0757805780a6c89d7e708ecd2f8cd4d357fa263a8b6d638a2b4e3b2"
+    },
+    {
+      "path": "qa/mixer_1600.png",
+      "bytes": 264109,
+      "sha256": "84b1a4db10f02c7f4bbd48e06e1783192d1fab256c6d89846ab6b60e75269161"
+    },
+    {
+      "path": "qa/operations_1600.png",
+      "bytes": 287534,
+      "sha256": "45a6ac5a41bf1fdfe9a9f175044069b1109bc4b05474bf6c4881a4eaeadbd154"
+    },
+    {
+      "path": "qa/operations_3840_physical.png",
+      "bytes": 658155,
+      "sha256": "cd7fe75584c1880bc52ea09756fd42b1fbe24a9434941dfdcc24ea9bb502b681"
+    },
+    {
+      "path": "qa/preview_checks.json",
+      "bytes": 2761,
+      "sha256": "80c8dfdf4dab6897988478b85aebf4c8d37b971d69ce4c030b707dc9af885ef4"
+    },
+    {
+      "path": "qa/studio_1600.png",
+      "bytes": 250375,
+      "sha256": "814699b01419ca9c2c9fc783644a1526d38abfd97e443a9bd3b768768cf029f8"
+    },
+    {
+      "path": "reference/AUTO_TRADE_SPEC_v1.md",
+      "bytes": 76895,
+      "sha256": "403625a57816e6d2cb61321161283bc65e35939efeabe3fbc3e6b5e6409dc96f"
+    }
+  ]
+}

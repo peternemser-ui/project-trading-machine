@@ -178,7 +178,11 @@ def tradedesk_payload(
     n = len(setup_frame)
     idx = (n - 1) if bar < 0 else max(0, min(n - 1, bar))
     s_fs = at_bar(setup_frame, inst, setup_tf, idx)
-    ci = int((ctx_frame["ts"] <= s_fs.bar_ts).sum()) - 1
+    # Latest context bar CLOSED by this setup bar's close — selecting by open time hands the
+    # decision the still-forming context bar, which is lookahead (see store.closed_context_index).
+    from tm.data.store import closed_context_index
+
+    ci = closed_context_index(ctx_frame["ts"], ctx_tf, s_fs.bar_ts, setup_tf)
     if ci < 0:
         raise ValueError(f"no closed {ctx_tf.value} context bar at or before {s_fs.bar_ts}")
     c_fs = at_bar(ctx_frame, inst, ctx_tf, ci)
@@ -337,9 +341,15 @@ def scan_payload(playbook: str, symbol: str, simulate: bool, regime: str, limit:
     warmup = max(320, int(ctx_tf.minutes / setup_tf.minutes) * 300)
     step = max(1, (len(sf) - warmup) // limit)
 
+    from tm.data.store import closed_context_indices
+
+    # Latest CLOSED context bar per setup bar, vectorised once (lookahead fix: see
+    # store.closed_context_indices).
+    cis = closed_context_indices(cf["ts"], ctx_tf, sf["ts"], setup_tf)
+
     for i in range(warmup, len(sf), step):
         s_fs = at_bar(sf, inst, setup_tf, i)
-        ci = int((cf["ts"] <= s_fs.bar_ts).sum()) - 1
+        ci = int(cis[i])
         if ci < 0:
             continue
         tr = pipeline.run(
@@ -996,6 +1006,7 @@ def design_payload() -> dict[str, Any]:
         drafts.append({**doc, "spec_markdown": DS.spec_markdown(doc["id"])})
     return {
         "engines": DS.engine_catalog(),
+        "templates": DS.template_catalog(),
         "drafts": drafts,
         "allowed_tfs": list(DS.ALLOWED_TFS),
         "instruments": [
@@ -1006,11 +1017,15 @@ def design_payload() -> dict[str, Any]:
     }
 
 
-def design_create(title: str, engine: str) -> dict[str, Any]:
+def design_create(title: str = "", engine: str = "", template: str = "") -> dict[str, Any]:
     from tm.design import store as DS
 
-    doc = DS.create(title, engine)
+    doc = DS.create_from_template(template) if template else DS.create(title, engine)
     return {**doc, "spec_markdown": DS.spec_markdown(doc["id"])}
+
+
+#: Engines whose natural synthetic diagnostic regime is trending rather than mean-reverting.
+_TREND_ENGINES = ("trend_follow", "donchian_breakout", "macd_trend")
 
 
 def design_save(draft_id: str, patch: dict[str, Any]) -> dict[str, Any]:
@@ -1032,7 +1047,7 @@ def design_test(draft_id: str, symbol: str = "", regime: str = "") -> dict[str, 
     from tm.design import store as DS
 
     doc = DS.load(draft_id)
-    regime = regime or ("trending" if doc["engine"] == "trend_follow" else "mean_reverting")
+    regime = regime or ("trending" if doc["engine"] in _TREND_ENGINES else "mean_reverting")
     symbol = symbol or doc["universe"][0]
     if symbol not in doc["universe"]:
         raise ValueError(f"{symbol} is not in this strategy's universe")
@@ -1056,7 +1071,7 @@ def design_simulate(draft_id: str, bars: int = 1200, regime: str = "") -> dict[s
     from tm.design import store as DS
 
     doc = DS.load(draft_id)
-    regime = regime or ("trending" if doc["engine"] == "trend_follow" else "regime_switching")
+    regime = regime or ("trending" if doc["engine"] in _TREND_ENGINES else "regime_switching")
     bars = max(200, min(int(bars), 6000))
     root = project_root()
     sim_dir = root / "candidates" / doc["id"] / "sim"
@@ -1093,6 +1108,140 @@ def design_simulate(draft_id: str, bars: int = 1200, regime: str = "") -> dict[s
         "halt_reason": run.get("halt_reason"),
         "broker": run.get("broker") or {},
         "ledger": str(sim_dir),
+    }
+
+
+def design_preview(name: str, symbol: str = "", regime: str = "") -> dict[str, Any]:
+    """Chart data for a strategy: synthetic bars, the indicator series its engine actually
+    reads, and markers where its signal would fire (pre-gate).
+
+    This is the studio package's chart-first slice at the P1 (synthetic) level: candles, the
+    engine's own overlays (e.g. the prior-window Donchian levels a breakout is tested against),
+    an indicator pane, and signal markers — all from the same deterministic feature frames the
+    pipeline reads, never a renderer's private recalculation. Everything is labelled synthetic;
+    nothing here is promotion evidence.
+    """
+    from tm.alpha.sleeves.donchian_breakout import DonchianBreakout
+    from tm.alpha.sleeves.macd_trend import MacdTrend
+    from tm.alpha.sleeves.range_fade import RangeFade
+    from tm.alpha.sleeves.rsi_reversion import RsiReversion
+    from tm.alpha.sleeves.trend_follow import TrendFollow
+    from tm.data.store import Timeframe, closed_context_indices, resample
+    from tm.data.synthetic import Regime, SyntheticSpec, generate
+    from tm.features.features import at_bar, compute_frame
+    from tm.design import store as DS
+
+    sl = DS.resolve_sleeve(name)
+    symbol = symbol or (sl.universe[0] if sl.universe else "MES")
+    if sl.universe and symbol not in sl.universe:
+        raise ValueError(f"{symbol} is not in this strategy's universe")
+    inst = I.get(symbol)
+    is_trend = isinstance(sl, (TrendFollow, DonchianBreakout, MacdTrend))
+    regime = regime or ("trending" if is_trend else "mean_reverting")
+
+    setup_tf, ctx_tf = Timeframe(sl.setup_tf), Timeframe(sl.context_tf)
+    n_bars = _bars_needed(setup_tf, ctx_tf)
+    bars = generate(
+        SyntheticSpec(
+            symbol=symbol, timeframe=setup_tf, regime=Regime(regime), seed=7, n_bars=n_bars,
+            start=pd.Timestamp("2024-01-02 00:00Z"), start_price=inst.indicative_price_usd,
+            annual_vol=0.16,
+        ),
+        inst,
+    )
+    sf = compute_frame(bars, inst, setup_tf)
+    cf = compute_frame(resample(bars, ctx_tf), inst, ctx_tf)
+    cis = closed_context_indices(cf["ts"], ctx_tf, sf["ts"], setup_tf)
+
+    # The displayed window: the most recent slice past both frames' warmup.
+    warmup = max(320, int(ctx_tf.minutes / setup_tf.minutes) * 300)
+    show = 320
+    start = max(warmup, len(sf) - show)
+
+    # Which series this engine actually reads, so the chart shows the strategy's own anatomy
+    # rather than a generic indicator soup.
+    if isinstance(sl, DonchianBreakout):
+        overlay_ids = ["ema_trend", "donchian_upper_prev", "donchian_lower_prev"]
+        pane_ids, pane_label = ["atr_14"], "ATR(14) — stop/trail basis"
+    elif isinstance(sl, MacdTrend):
+        overlay_ids = ["ema_trend"]
+        pane_ids, pane_label = ["macd", "macd_signal", "macd_hist"], "MACD 12/26/9 (15m)"
+    elif isinstance(sl, RsiReversion):
+        overlay_ids = ["anchor_ewma"]
+        pane_ids, pane_label = ["rsi_14"], "Wilder RSI(14)"
+    elif isinstance(sl, TrendFollow):
+        overlay_ids = ["ema_fast", "ema_slow"]
+        pane_ids, pane_label = ["tsmom_vol_scaled"], "Vol-scaled momentum"
+    elif isinstance(sl, RangeFade):
+        overlay_ids = ["anchor_ewma"]
+        pane_ids, pane_label = ["dev_atr"], "Deviation from anchor (ATR)"
+    else:
+        overlay_ids, pane_ids, pane_label = ["ema_slow"], ["atr_14"], "ATR(14)"
+
+    def _f(v: Any) -> float | None:
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            return None
+        return None if f != f or f in (float("inf"), float("-inf")) else round(f, 6)
+
+    window = bars.iloc[start:].reset_index(drop=True)
+    sfw = sf.iloc[start:].reset_index(drop=True)
+    out_bars = [
+        {
+            "ts": pd.Timestamp(r["ts"]).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "o": _f(r["open"]), "h": _f(r["high"]), "l": _f(r["low"]), "c": _f(r["close"]),
+        }
+        for _, r in window.iterrows()
+    ]
+    overlays = [
+        {"id": fid, "values": [_f(v) for v in sfw[fid]]}
+        for fid in overlay_ids if fid in sfw.columns
+    ]
+    pane = {
+        "label": pane_label,
+        "series": [
+            {"id": fid, "values": [_f(v) for v in sfw[fid]]}
+            for fid in pane_ids if fid in sfw.columns
+        ],
+    }
+
+    # Signal markers: the sleeve's own verdict per completed bar, pre-gate. Honest labelling:
+    # a marker is "the conditions passed here", not "a trade happened here" — sizing and the
+    # gate panel can still refuse (and the scan shows where).
+    markers = []
+    for i in range(start, len(sf)):
+        ci = int(cis[i])
+        if ci < 0:
+            continue
+        s_fs = at_bar(sf, inst, setup_tf, i)
+        sig = sl.evaluate(inst, at_bar(cf, inst, ctx_tf, ci), s_fs, s_fs)
+        if sig.fired:
+            markers.append(
+                {
+                    "i": i - start,
+                    "ts": s_fs.bar_ts.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "side": sig.side,
+                    "entry": _f(sig.entry),
+                    "stop": _f(sig.stop),
+                }
+            )
+
+    return {
+        "playbook": name,
+        "symbol": symbol,
+        "regime": regime,
+        "synthetic": True,
+        "seed": 7,
+        "timeframes": {"context": ctx_tf.value, "setup": setup_tf.value},
+        "bars": out_bars,
+        "overlays": overlays,
+        "pane": pane,
+        "markers": markers,
+        "note": (
+            f"SYNTHETIC bars ({regime}, seed 7) at {setup_tf.value}; context {ctx_tf.value} "
+            f"from completed bars only. Markers are pre-gate signal verdicts, not trades."
+        ),
     }
 
 

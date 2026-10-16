@@ -1266,6 +1266,8 @@ function applyTheme(t) {
     renderGates(STATE);
     renderOutcomes(STATE.outcomes);
   }
+  // The Design Center's preview chart resolves colours the same way.
+  if (window.TM.views && window.TM.views.redrawDesignCharts) window.TM.views.redrawDesignCharts();
 }
 
 $("refresh").addEventListener("click", load);
