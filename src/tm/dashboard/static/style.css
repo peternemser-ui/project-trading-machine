@@ -90,7 +90,7 @@ code, pre, .mono { font-family: var(--font-mono); }
 }
 /* The Eye of Horus brand mark. currentColor, so it follows the theme through `color`. */
 .brand-logo {
-  width: 26px; height: 20px;
+  width: 36px; height: 27px;
   color: var(--accent);
   flex: none;
 }
@@ -949,3 +949,36 @@ tbody tr.clickable:hover, tbody tr.clickable:focus-visible { background: var(--g
 .btn-quiet.danger { color: var(--negative); border-color: var(--border-subtle); }
 .btn-quiet.danger:hover { border-color: var(--negative); }
 #g-import { margin-top: 0.4rem; width: 100%; }
+
+/* Workspace subtitle: one sentence under the ops strip saying what the active view is for. */
+.view-subtitle {
+  padding: 0.35rem 1.25rem;
+  color: var(--text-muted);
+  font-size: var(--fs-meta);
+  border-bottom: 1px solid var(--hairline);
+  background: var(--surface-panel);
+}
+.view-subtitle:empty { display: none; }
+
+/* The guide dialog. */
+.guide-pop {
+  position: fixed;
+  inset: 8vh auto auto 50%;
+  transform: translateX(-50%);
+  width: min(42rem, calc(100vw - 2rem));
+  max-height: 84vh;
+  overflow-y: auto;
+  background: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-dialog);
+  z-index: 60;
+}
+.guide-body { padding: 1.4rem 1.6rem 1.2rem; }
+.guide-body h2 { margin: 0 0 0.8rem; font-size: var(--fs-panel-title); }
+.guide-body h3 { margin: 1.2rem 0 0.4rem; font-size: var(--fs-body); font-weight: 650; }
+.guide-body p { margin: 0.3rem 0; color: var(--text-secondary); line-height: 1.55; }
+.guide-body code { font-family: var(--font-mono); font-size: 0.85em; }
+.guide-flow { margin: 0.3rem 0 0; padding-left: 1.3rem; }
+.guide-flow li { margin: 0.45rem 0; color: var(--text-secondary); line-height: 1.5; }
+.guide-flow strong { color: var(--text-primary); }
+.guide-actions { margin-top: 1.3rem; text-align: right; }

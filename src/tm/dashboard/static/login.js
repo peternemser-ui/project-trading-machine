@@ -7,6 +7,16 @@ const form = document.getElementById("gate-form");
 const key = document.getElementById("gate-key");
 const go = document.getElementById("gate-go");
 const err = document.getElementById("gate-error");
+const show = document.getElementById("gate-show");
+
+show.addEventListener("click", () => {
+  const revealed = key.type === "text";
+  key.type = revealed ? "password" : "text";
+  show.textContent = revealed ? "Show" : "Hide";
+  show.setAttribute("aria-pressed", revealed ? "false" : "true");
+  show.setAttribute("aria-label", revealed ? "Show the key" : "Hide the key");
+  key.focus();
+});
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();

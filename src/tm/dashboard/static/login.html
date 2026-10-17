@@ -23,21 +23,25 @@
   </svg>
 
   <h1 id="gate-title">FREEDONIA</h1>
-  <p class="gate-sub">Local trading workstation. Loopback only; nothing leaves this machine.</p>
+  <p class="gate-sub">Your trading machine. It runs here, on this computer, and nowhere else.</p>
 
   <form id="gate-form" novalidate>
-    <label for="gate-key">Access key</label>
-    <input id="gate-key" type="password" autocomplete="off" spellcheck="false"
-           placeholder="Session key from the launcher terminal" autofocus>
+    <label for="gate-key">Session key</label>
+    <div class="gate-keyrow">
+      <input id="gate-key" type="password" autocomplete="off" spellcheck="false" autofocus>
+      <button id="gate-show" type="button" aria-pressed="false" aria-label="Show the key">Show</button>
+    </div>
+    <p class="gate-help" id="gate-help">Printed in the terminal when the server starts.</p>
     <button id="gate-go" type="submit">Enter</button>
   </form>
 
   <p id="gate-error" class="gate-error" role="alert" hidden></p>
-  <p class="gate-hint">
-    The session key is printed by <code>python tools/dashboard.py</code> when the server starts.
-    A restart issues a new key. Opening the printed URL signs you in directly.
-  </p>
 </main>
+
+<footer class="gate-foot">
+  Serves only this computer (127.0.0.1). Restarting the server issues a new key —
+  start it with <code>python tools/dashboard.py</code>.
+</footer>
 
 <script src="login.js"></script>
 </body>

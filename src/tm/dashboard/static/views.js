@@ -671,7 +671,7 @@ function renderTrees() {
     const btn = el("button", { type: "button", "data-kind": "draft", "data-id": d.id });
     btn.appendChild(el("span", {}, d.title));
     btn.appendChild(el("span", { class: "d-sub" },
-      `${d.engine} · rev ${d.rev} · ${d.universe.length} instruments`));
+      `${d.engine} · ${d.context_tf} permits, ${d.trigger_tf} enters · rev ${d.rev} · ${d.universe.length} instruments`));
     btn.addEventListener("click", () => selectG("draft", d.id));
     li.appendChild(btn);
     drafts.appendChild(li);
@@ -682,7 +682,8 @@ function renderTrees() {
     const li = el("li");
     const btn = el("button", { type: "button", "data-kind": "builtin", "data-id": p.name });
     btn.appendChild(el("span", {}, p.name));
-    btn.appendChild(el("span", { class: "d-sub" }, `${p.sleeve} · read-only`));
+    btn.appendChild(el("span", { class: "d-sub" },
+      `${p.sleeve} · ${p.context_tf} permits, ${p.trigger_tf} enters · read-only`));
     btn.addEventListener("click", () => selectG("builtin", p.name));
     li.appendChild(btn);
     tree.appendChild(li);
@@ -712,11 +713,13 @@ function selectG(kind, id) {
   if (!doc) return;
 
   $("g-h").textContent = isDraft ? doc.title : doc.name;
+  const tfs = `timeframes: ${doc.context_tf} context permits → ${doc.setup_tf} setup forms → ` +
+    `${doc.trigger_tf} trigger enters (completed bars only; change on Configure)`;
   $("g-meta").textContent = isDraft
-    ? `candidates/${doc.id}/ · ${doc.engine} engine · rev ${doc.rev} · updated ${fmt.ts(doc.updated_utc)} · ` +
+    ? `candidates/${doc.id}/ · ${doc.engine} engine · rev ${doc.rev} · ${tfs} · ` +
       "a draft is runnable through the Desk, the scan and the simulator, and nothing more."
-    : `${doc.spec_path} · ${doc.sleeve} · read-only built-in. Create a new strategy with this ` +
-      "engine to get an editable copy of its defaults.";
+    : `${doc.spec_path} · ${doc.sleeve} · ${tfs} · read-only built-in. Create a new strategy ` +
+      "with this engine to get an editable copy of its defaults.";
 
   // Describe
   const ro = $("g-describe-ro");

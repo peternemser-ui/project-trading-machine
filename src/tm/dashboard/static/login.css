@@ -1,9 +1,13 @@
 /* Freedonia sign-in. Standalone on purpose: the main stylesheets sit behind the session, and
- * this page is what you see before you have one. Palette mirrors design-tokens.css (dark). */
+ * this page is what you see before you have one. Palette mirrors design-tokens.css.
+ *
+ * Design intent: the Eye is the one bold element — large, centred, alone. Everything else is
+ * quiet type and generous space. No panels-within-panels, no glow, no ornament; the page gets
+ * its presence from scale, not decoration. One orchestrated moment: the lockup settles on
+ * load, and even that is skipped when the OS asks for reduced motion. */
 
 :root {
   --surface-app: #0B1016;
-  --surface-panel: #121A24;
   --surface-raised: #182331;
   --border-subtle: #2C3B4D;
   --border-control: #71849A;
@@ -22,53 +26,70 @@ body {
   margin: 0;
   min-height: 100vh;
   display: grid;
-  place-items: center;
+  grid-template-rows: 1fr auto;
+  justify-items: center;
+  align-items: center;
   background: var(--surface-app);
   color: var(--text-primary);
   font: 14px/1.5 "Segoe UI", system-ui, sans-serif;
 }
 
 .gate {
-  width: min(26rem, calc(100vw - 2rem));
-  background: var(--surface-panel);
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  padding: 2.2rem 2.4rem 1.8rem;
+  width: min(22.5rem, calc(100vw - 2.5rem));
   text-align: center;
+  padding: 3rem 0 1rem;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .gate {
+    animation: settle 0.4s ease-out;
+  }
+  @keyframes settle {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: none; }
+  }
+}
+
+/* The hero: the Eye at 2x, carrying the whole identity. */
 .gate-logo {
-  width: 96px;
-  height: 72px;
+  width: 192px;
+  height: 144px;
   color: var(--accent);
-  margin-bottom: 0.8rem;
+  display: block;
+  margin: 0 auto 1.4rem;
 }
 
 .gate h1 {
   margin: 0;
-  font-size: 1.25rem;
-  font-weight: 650;
-  letter-spacing: 0.35em;
-  text-indent: 0.35em; /* optically recentre the tracked-out title */
+  font-size: 1.6rem;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em; /* optically recentre the tracked wordmark */
 }
 
 .gate-sub {
-  margin: 0.4rem 0 1.6rem;
+  margin: 0.7rem 0 2.6rem;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
-#gate-form { display: grid; gap: 0.6rem; text-align: left; }
+#gate-form { display: grid; gap: 0.45rem; text-align: left; }
 
 #gate-form label {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-secondary);
+}
+
+.gate-keyrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.45rem;
 }
 
 #gate-key {
   width: 100%;
-  height: 36px;
-  padding: 0 0.6rem;
+  height: 40px;
+  padding: 0 0.7rem;
   background: var(--surface-raised);
   color: var(--text-primary);
   border: 1px solid var(--border-control);
@@ -76,38 +97,66 @@ body {
   font: 13px "Cascadia Mono", Consolas, monospace;
 }
 
-#gate-key:focus-visible, #gate-go:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+#gate-show {
+  height: 40px;
+  padding: 0 0.8rem;
+  background: none;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+#gate-show:hover { border-color: var(--border-control); color: var(--text-primary); }
+#gate-show[aria-pressed="true"] { color: var(--accent); border-color: var(--border-control); }
+
+.gate-help {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
 #gate-go {
-  height: 36px;
+  margin-top: 0.9rem;
+  height: 40px;
   border: 0;
   border-radius: 4px;
   background: var(--accent);
   color: var(--on-accent);
+  font: inherit;
   font-weight: 650;
-  font-size: 13px;
+  font-size: 13.5px;
   cursor: pointer;
 }
 
+#gate-go:hover { filter: brightness(1.08); }
+#gate-go:active { filter: brightness(0.95); }
 #gate-go[disabled] { opacity: 0.6; cursor: default; }
 
-.gate-error {
-  margin: 0.9rem 0 0;
-  color: var(--negative);
-  font-size: 12.5px;
+#gate-key:focus-visible, #gate-go:focus-visible, #gate-show:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
-.gate-hint {
-  margin-top: 1.4rem;
-  color: var(--text-muted);
-  font-size: 11.5px;
+.gate-error {
+  margin: 1.1rem 0 0;
+  color: var(--negative);
+  font-size: 13px;
   text-align: left;
 }
 
-.gate-hint code {
+.gate-foot {
+  padding: 1.2rem 1.5rem 1.6rem;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  text-align: center;
+  max-width: 34rem;
+  line-height: 1.6;
+}
+
+.gate-foot code {
   font-family: "Cascadia Mono", Consolas, monospace;
   color: var(--text-secondary);
 }
@@ -116,8 +165,7 @@ body {
   /* The workstation defaults dark; honour an explicit light OS preference at the gate. */
   :root {
     --surface-app: #F2F5F9;
-    --surface-panel: #FFFFFF;
-    --surface-raised: #EDF1F7;
+    --surface-raised: #FFFFFF;
     --border-subtle: #C9D4E0;
     --border-control: #8296AC;
     --text-primary: #16212E;

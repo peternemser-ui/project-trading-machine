@@ -52,6 +52,7 @@
     <button id="approvals-chip" type="button" class="btn-quiet chipbtn" title="">Approvals: 0</button>
     <button id="pause-btn" type="button" class="btn pause" title="">Pause entries</button>
     <span id="stamp" class="stamp">&mdash;</span>
+    <button id="guide-open" type="button" class="btn-quiet" aria-haspopup="dialog" title="How Freedonia fits together">Guide</button>
     <button id="theme" type="button" class="btn-quiet" aria-label="Switch theme">Theme</button>
     <button id="refresh" type="button" class="btn">Refresh</button>
     <button id="signout" type="button" class="btn-quiet" title="End this browser session. The server keeps running.">Sign out</button>
@@ -60,6 +61,53 @@
 
 <!-- ===================== operations strip (28px) ===================== -->
 <div id="opsstrip" class="opsstrip" role="status" aria-label="Service health and entry permission"></div>
+
+<!-- one sentence saying what the active workspace is for -->
+<div id="view-subtitle" class="view-subtitle" role="note"></div>
+
+<!-- the guide: how the workspaces, data and timeframes fit together -->
+<div id="guide-backdrop" class="backdrop" hidden></div>
+<div id="guide-pop" class="palette guide-pop" hidden role="dialog" aria-modal="true" aria-labelledby="guide-h">
+  <div class="guide-body">
+    <h2 id="guide-h">How Freedonia fits together</h2>
+
+    <h3>The four workspaces are one workflow</h3>
+    <ol class="guide-flow">
+      <li><strong>Design Center</strong> — build a strategy. Create a draft (or start from a
+        research template), set its timeframes and thresholds, chart it, test it, save it to a
+        file. This is where you'll spend most of your time right now.</li>
+      <li><strong>Trading Desk</strong> — interrogate one strategy on one instrument at one
+        moment: every rule it checked, the value it saw, every gate, and the exact ticket it
+        would place. Use it when you want to know <em>why</em> it did or didn't fire.</li>
+      <li><strong>Strategy Lab</strong> — run the test suites and the validation harness. A
+        strategy earns promotion with evidence here, never by looking good on a chart.</li>
+      <li><strong>Command Center</strong> — supervise whatever is running: calibration, capital,
+        and the attention queue. It stays mostly empty until real decisions accumulate, which
+        is honest, not broken.</li>
+    </ol>
+
+    <h3>Where the data comes from today</h3>
+    <p>There is no broker connection yet. Every chart, scan and simulation runs on
+      <strong>synthetic bars</strong> from a deterministic generator: the same seed always
+      produces identical bars, and you pick the market character (trending, mean-reverting,
+      regime-switching, noise). Everything synthetic is labelled synthetic. These runs prove the
+      <em>machinery</em> works — rules, sizing, stops, circuit breakers — and say nothing about
+      profit. Real market data lands in <code>data/bars/</code> when the IBKR connection is
+      built, and only five years of real history can qualify a strategy for promotion.</p>
+
+    <h3>Timeframes: every strategy reads three</h3>
+    <p>A strategy is multi-timeframe by construction: the <strong>context</strong> frame grants
+      permission (for example, the 1-hour trend says longs only), the <strong>setup</strong>
+      frame forms the signal, and the <strong>trigger</strong> frame times the entry (for
+      example, a completed 15-minute breakout). Decisions use completed bars only — a bar still
+      forming cannot vote. You can see each strategy's frames next to its name in the Design
+      Center, and change them on the Configure tab.</p>
+
+    <div class="guide-actions">
+      <button id="guide-close" type="button" class="btn">Close</button>
+    </div>
+  </div>
+</div>
 
 <!-- attention queue: one item at a time, worked in severity order -->
 <div id="attn-pop" class="attn-pop" hidden role="dialog" aria-label="Attention queue" aria-modal="false">

@@ -1270,6 +1270,16 @@ function applyTheme(t) {
   if (window.TM.views && window.TM.views.redrawDesignCharts) window.TM.views.redrawDesignCharts();
 }
 
+/* The guide: a static explainer, openable from anywhere. */
+function toggleGuide(open) {
+  $("guide-pop").hidden = !open;
+  $("guide-backdrop").hidden = !open;
+  if (open) $("guide-close").focus();
+}
+$("guide-open").addEventListener("click", () => toggleGuide(true));
+$("guide-close").addEventListener("click", () => toggleGuide(false));
+$("guide-backdrop").addEventListener("click", () => toggleGuide(false));
+
 $("refresh").addEventListener("click", load);
 $("signout").addEventListener("click", async () => {
   // End this browser session only: clear the cookie server-side, land on the sign-in gate.
@@ -1286,7 +1296,7 @@ $("attn-close").addEventListener("click", () => toggleAttn(false));
 $("attn-prev").addEventListener("click", () => showAttnItem(ATTN.i - 1));
 $("attn-next").addEventListener("click", () => showAttnItem(ATTN.i + 1));
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { closeCard(); toggleAttn(false); }
+  if (e.key === "Escape") { closeCard(); toggleAttn(false); toggleGuide(false); }
 });
 for (const id of ["f-action", "f-playbook", "f-symbol", "f-flagged"]) {
   $(id).addEventListener("change", renderDecisions);
@@ -1312,6 +1322,17 @@ window.TM = { $, el, svg, fmt, css, showTip, hideTip, attachTip, table };
 const VIEWS = ["command", "desk", "lab", "design", "ops", "readiness"];
 const LEGACY_NAMES = { measure: "command", admin: "ops" };
 
+/* One sentence per workspace, shown under the operations strip. The names are spec-mandated;
+ * this line is what makes them legible to someone who did not write the spec. */
+const VIEW_SUBTITLES = {
+  command: "Supervise what is running: calibration, capital, and what needs you. Mostly empty until real decisions accumulate — that is honest, not broken.",
+  desk: "Ask one strategy about one instrument right now: every rule it checked, the value it saw, every gate, and the exact ticket it would place.",
+  lab: "Run the test suites and the validation harness. Promotion takes evidence from here, never a good-looking chart.",
+  design: "Build strategies: create a draft, set its timeframes and thresholds, chart it, test it, save it to a file. Start here.",
+  ops: "Service health, data store contents, and operational jobs.",
+  readiness: "Everything that still blocks live trading, by name. Live stays locked until each gate is configured.",
+};
+
 async function showView(name, { push = true } = {}) {
   name = LEGACY_NAMES[name] || name;
   if (!VIEWS.includes(name)) name = "command";
@@ -1324,6 +1345,8 @@ async function showView(name, { push = true } = {}) {
     b.classList.toggle("is-on", on);
     b.setAttribute("aria-selected", on ? "true" : "false");
   }
+  const sub = $("view-subtitle");
+  if (sub) sub.textContent = VIEW_SUBTITLES[name] || "";
   try { localStorage.setItem("tm_view", name); } catch { /* private window */ }
   if (push && location.hash !== "#/" + name) {
     history.pushState(null, "", "#/" + name);
