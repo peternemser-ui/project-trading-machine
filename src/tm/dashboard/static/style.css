@@ -82,11 +82,17 @@ code, pre, .mono { font-family: var(--font-mono); }
   font-weight: 650;
   letter-spacing: 0.06em;
 }
-/* A small filled square: an annunciator lamp, the page's one piece of ornament. */
+/* A small filled square: an annunciator lamp (still used by the native shell's boot page). */
 .mark {
   width: 9px; height: 9px;
   background: var(--accent);
   border-radius: 1px;
+}
+/* The Eye of Horus brand mark. currentColor, so it follows the theme through `color`. */
+.brand-logo {
+  width: 26px; height: 20px;
+  color: var(--accent);
+  flex: none;
 }
 .scope { color: var(--text-muted); font-size: var(--fs-meta); }
 .topbar-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
@@ -938,3 +944,8 @@ tbody tr.clickable:hover, tbody tr.clickable:focus-visible { background: var(--g
 }
 .dev-v { font-size: var(--fs-body); color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .device .chip { align-self: flex-start; }
+
+/* Destructive action: quiet until hovered, and never the visually loudest control. */
+.btn-quiet.danger { color: var(--negative); border-color: var(--border-subtle); }
+.btn-quiet.danger:hover { border-color: var(--negative); }
+#g-import { margin-top: 0.4rem; width: 100%; }

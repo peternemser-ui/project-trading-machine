@@ -56,7 +56,8 @@ def main() -> int:
     url = f"http://127.0.0.1:{a.port}/?t={SESSION_TOKEN}"
 
     print()
-    print("  Trading machine dashboard")
+    # ASCII on purpose: the Windows console codepage mangles anything fancier.
+    print("  FREEDONIA - trading machine dashboard")
     print(f"  ledger    {ledger_root()}")
     print(f"  decisions {n}")
     if n == 0:
@@ -69,6 +70,13 @@ def main() -> int:
     print("  Open this URL. It contains a one-time session token for this process only:")
     print()
     print(f"      {url}")
+    print()
+    print(f"  Or open http://127.0.0.1:{a.port}/ and sign in with this session key:")
+    print()
+    print(f"      {SESSION_TOKEN}")
+    print()
+    print("  (Set the FREEDONIA_PASSWORD environment variable to also accept a passphrase")
+    print("   of your own at the sign-in screen.)")
     print()
     print("  Bound to 127.0.0.1. Nothing else on your network can reach it, and no data")
     print("  leaves this machine. Ctrl+C to stop.")

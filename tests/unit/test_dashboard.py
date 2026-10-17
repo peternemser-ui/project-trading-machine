@@ -328,6 +328,26 @@ def test_session_token_is_long_and_random():
     assert len(SESSION_TOKEN) >= 32
 
 
+def test_valid_key_accepts_token_and_optional_passphrase(monkeypatch):
+    """The sign-in gate accepts the per-process session key, and an operator passphrase only
+    when one is actually configured. An empty passphrase is never a key."""
+    from tm.dashboard.app import PASSWORD_ENV, _valid_key
+
+    monkeypatch.delenv(PASSWORD_ENV, raising=False)
+    assert _valid_key(SESSION_TOKEN)
+    assert not _valid_key("")
+    assert not _valid_key("wrong")
+    assert not _valid_key(SESSION_TOKEN[:-1])
+
+    monkeypatch.setenv(PASSWORD_ENV, "hail-hail-freedonia")
+    assert _valid_key("hail-hail-freedonia")
+    assert _valid_key(SESSION_TOKEN), "the session key must keep working alongside a passphrase"
+    assert not _valid_key("wrong")
+
+    monkeypatch.setenv(PASSWORD_ENV, "")
+    assert not _valid_key(""), "an empty configured passphrase must not admit an empty key"
+
+
 # --- state payload --------------------------------------------------------
 
 

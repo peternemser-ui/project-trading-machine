@@ -645,7 +645,11 @@ function wireDesign() {
   $("g-test").addEventListener("click", runScanTest);
   $("g-sim").addEventListener("click", runSimTest);
   $("g-desk").addEventListener("click", openInDesk);
+  $("g-export").addEventListener("click", exportDraft);
   $("g-archive").addEventListener("click", archiveDraft);
+  $("g-delete").addEventListener("click", deleteDraft);
+  $("g-import").addEventListener("click", () => $("g-import-file").click());
+  $("g-import-file").addEventListener("change", importStrategyFile);
   $("ai-send").addEventListener("click", askClaude);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeNewStrat();
@@ -743,6 +747,8 @@ function selectG(kind, id) {
   for (const [bid, why] of [
     ["g-save", "Built-ins are read-only"], ["g-test", ""], ["g-sim", ""],
     ["g-archive", "Built-ins cannot be archived"],
+    ["g-export", "Built-ins live in the codebase, not in files"],
+    ["g-delete", "Built-ins cannot be deleted"],
   ]) {
     const b = $(bid);
     if (bid === "g-test" || bid === "g-sim") {
@@ -1347,6 +1353,82 @@ async function saveDraft() {
     er.className = "gerrors";
     er.textContent = "Not saved: " + e.message;
   }
+}
+
+/* Save/load as portable text files. The export is one JSON text file holding the canonical
+ * document plus the mechanism spec; loading it creates a NEW draft through the same validation
+ * and H12 trial logging as a human edit. Nothing is ever overwritten by a load. */
+
+async function exportDraft() {
+  if (!GSEL || GSEL.kind !== "draft") return;
+  const doc = findDoc(GSEL);
+  try {
+    const r = await fetch(`/api/design/export?id=${encodeURIComponent(doc.id)}`,
+      { credentials: "same-origin" });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+    const blob = await r.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${doc.id}.strategy.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    const er = $("g-errors");
+    er.hidden = false;
+    er.className = "gerrors ok";
+    er.textContent = `Saved ${doc.id}.strategy.json — a portable text file with the document and its mechanism spec.`;
+    setTimeout(() => { er.hidden = true; er.className = "gerrors"; }, 4000);
+  } catch (e) {
+    alert_("Export failed: " + e.message);
+  }
+}
+
+async function importStrategyFile(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  ev.target.value = ""; // same file can be picked again later
+  if (!file) return;
+  let text;
+  try {
+    text = await file.text();
+  } catch {
+    alert_("Could not read that file.");
+    return;
+  }
+  try {
+    const doc = await postJSON("/api/design/import", { text });
+    PLAYBOOKS = null;
+    GD = await getJSON("/api/design");
+    PLAYBOOKS = await getJSON("/api/playbooks");
+    renderTrees();
+    selectG("draft", doc.id);
+    showGView("describe");
+    const er = $("g-errors");
+    er.hidden = false;
+    er.className = "gerrors ok";
+    er.textContent = `Loaded "${doc.title}" as a new draft (rev ${doc.rev}). The file's parameters were validated and logged as a trial (H12).`;
+    setTimeout(() => { er.hidden = true; er.className = "gerrors"; }, 6000);
+  } catch (e) {
+    alert_("Load failed: " + e.message);
+  }
+}
+
+async function deleteDraft() {
+  if (!GSEL || GSEL.kind !== "draft") return;
+  const doc = findDoc(GSEL);
+  if (!window.confirm(
+    `Delete "${doc.title}" permanently?\n\nThis removes candidates/${doc.id}/ including its ` +
+    `mechanism spec and history — unlike Archive, no copy is kept. Trials already logged ` +
+    `against it remain in the ledger (H12).\n\nConsider "Save to file" first.`)) return;
+  try {
+    await postJSON("/api/design/delete", { id: doc.id });
+  } catch (e) {
+    alert_("Delete failed: " + e.message);
+    return;
+  }
+  GSEL = null;
+  PLAYBOOKS = null;
+  await initDesign();
 }
 
 async function archiveDraft() {

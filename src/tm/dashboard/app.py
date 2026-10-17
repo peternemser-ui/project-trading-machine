@@ -47,7 +47,11 @@ TOKEN_COOKIE = "tm_session"
 #: loopback-only plus a secret the launching process holds.
 SESSION_TOKEN = os.environ.get("TM_SESSION_TOKEN") or secrets.token_urlsafe(32)
 
-app = FastAPI(title="Trading Machine", docs_url=None, redoc_url=None, openapi_url=None)
+#: Env var naming an OPTIONAL operator passphrase the sign-in screen also accepts, alongside
+#: the per-process session key. Read at call time so a supervising launcher can set it.
+PASSWORD_ENV = "FREEDONIA_PASSWORD"
+
+app = FastAPI(title="Freedonia", docs_url=None, redoc_url=None, openapi_url=None)
 
 
 def _is_loopback(host: str | None) -> bool:
@@ -59,15 +63,32 @@ def _is_loopback(host: str | None) -> bool:
         return host == "localhost"
 
 
-def _authorise(request: Request) -> None:
-    """Loopback origin plus a valid token. Both, every request."""
+def _valid_key(supplied: str) -> bool:
+    """The session key, or the optional operator passphrase when one is configured.
+
+    Both comparisons run constant-time, and both run every call so timing does not reveal
+    which one matched.
+    """
+    operator = os.environ.get(PASSWORD_ENV) or ""
+    ok_token = secrets.compare_digest(supplied, SESSION_TOKEN)
+    ok_pass = bool(operator) and secrets.compare_digest(supplied, operator)
+    return ok_token or ok_pass
+
+
+def _loopback_only(request: Request) -> None:
     if not _is_loopback(request.client.host if request.client else None):
         raise HTTPException(status_code=403, detail="This dashboard serves localhost only.")
+
+
+def _authorise(request: Request) -> None:
+    """Loopback origin plus a valid token. Both, every request."""
+    _loopback_only(request)
     supplied = request.query_params.get("t") or request.cookies.get(TOKEN_COOKIE) or ""
-    if not secrets.compare_digest(supplied, SESSION_TOKEN):
+    if not _valid_key(supplied):
         raise HTTPException(
             status_code=401,
-            detail="Missing or stale session token. Use the URL printed by tools/dashboard.py.",
+            detail="Missing or stale session token. Use the URL printed by tools/dashboard.py, "
+                   "or sign in at / with the key it prints.",
         )
 
 
@@ -89,13 +110,73 @@ async def _privacy_headers(request: Request, call_next):
 
 @app.get("/")
 async def index(request: Request) -> Response:
-    _authorise(request)
+    """The workstation when a session exists; the Freedonia sign-in gate when it does not.
+
+    The gate replaces the bare 401 a browser used to get without the tokened URL. It is still
+    loopback-only, and it holds nothing sensitive: name, logo, and a key field. Every data
+    route keeps its own ``_authorise`` check regardless of what this route serves.
+    """
+    _loopback_only(request)
+    supplied = request.query_params.get("t") or request.cookies.get(TOKEN_COOKIE) or ""
+    if not _valid_key(supplied):
+        resp = FileResponse(STATIC / "login.html", media_type="text/html")
+        resp.headers["Cache-Control"] = "no-store, max-age=0"
+        return resp
     resp = FileResponse(STATIC / "index.html", media_type="text/html")
     resp.set_cookie(
         TOKEN_COOKIE, SESSION_TOKEN, httponly=True, samesite="strict", secure=False, path="/"
     )
     resp.headers["Cache-Control"] = "no-store, max-age=0"
     return resp
+
+
+@app.post("/api/login")
+async def login(request: Request) -> Response:
+    """Exchange the access key for the session cookie. Loopback-only, like everything else."""
+    _loopback_only(request)
+    try:
+        body = await request.json()
+    except Exception:  # malformed JSON
+        body = {}
+    supplied = str((body or {}).get("key", ""))
+    if not _valid_key(supplied):
+        raise HTTPException(status_code=401, detail="That key was not accepted. The current "
+                            "key is printed by tools/dashboard.py; a restart issues a new one.")
+    resp = JSONResponse({"ok": True})
+    resp.set_cookie(
+        TOKEN_COOKIE, SESSION_TOKEN, httponly=True, samesite="strict", secure=False, path="/"
+    )
+    return resp
+
+
+@app.post("/api/logout")
+async def logout(request: Request) -> Response:
+    _authorise(request)
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(TOKEN_COOKIE, path="/")
+    return resp
+
+
+# Gate assets: served before a session exists, so they carry no data and skip only the token
+# check, never the loopback check.
+
+
+@app.get("/login.css")
+async def logincss(request: Request) -> Response:
+    _loopback_only(request)
+    return FileResponse(STATIC / "login.css", media_type="text/css")
+
+
+@app.get("/login.js")
+async def loginjs(request: Request) -> Response:
+    _loopback_only(request)
+    return FileResponse(STATIC / "login.js", media_type="application/javascript")
+
+
+@app.get("/horus.svg")
+async def horussvg(request: Request) -> Response:
+    _loopback_only(request)
+    return FileResponse(STATIC / "horus.svg", media_type="image/svg+xml")
 
 
 @app.get("/app.js")
@@ -621,6 +702,46 @@ async def design_archive(request: Request) -> JSONResponse:
     body = await _json_body(request)
     try:
         return JSONResponse(views.design_archive(str(body.get("id", ""))))
+    except (KeyError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.post("/api/design/delete")
+async def design_delete(request: Request) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    body = await _json_body(request)
+    try:
+        return JSONResponse(views.design_delete(str(body.get("id", ""))))
+    except (KeyError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.get("/api/design/export")
+async def design_export(request: Request) -> Response:
+    _authorise(request)
+    from tm.dashboard import views
+
+    try:
+        fname, text = views.design_export(str(request.query_params.get("id", "")))
+    except (KeyError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return Response(
+        content=text,
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@app.post("/api/design/import")
+async def design_import(request: Request) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    body = await _json_body(request)
+    try:
+        return JSONResponse(views.design_import(str(body.get("text", ""))))
     except (KeyError, ValueError) as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 

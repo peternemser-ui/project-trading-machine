@@ -208,6 +208,63 @@ def test_design_preview_payload_is_honest_and_complete():
         _cleanup(doc["id"])
 
 
+def test_export_import_round_trip(draft):
+    """Save-to-file then load-from-file: a NEW draft with the same parameters and spec, with
+    the import validated and trial-logged like a human edit. Nothing is overwritten."""
+    import json
+
+    DS.save(draft["id"], {"params": {"dev_atr_trigger": 2.2}, "atr_stop_multiple": 3.0,
+                          "spec_markdown": "# Round trip\n\nMechanism text survives the file."})
+    text = DS.export_text(draft["id"])
+    payload = json.loads(text)
+    assert payload["schema"] == DS.EXPORT_SCHEMA
+    assert payload["document"]["params"]["dev_atr_trigger"] == 2.2
+
+    before = len(ledger_store.read_rows("trials.csv"))
+    doc2 = DS.import_text(text)
+    try:
+        assert doc2["id"] != draft["id"], "a load never overwrites; it creates a new draft"
+        assert doc2["engine"] == draft["engine"]
+        assert doc2["params"]["dev_atr_trigger"] == 2.2
+        assert doc2["atr_stop_multiple"] == 3.0
+        assert "file" in DS.spec_markdown(doc2["id"])
+        assert len(ledger_store.read_rows("trials.csv")) == before + 1, "an import is a trial (H12)"
+        assert "imported" in [h["event"] for h in DS.history(doc2["id"])]
+    finally:
+        _cleanup(doc2["id"])
+
+
+def test_import_refuses_garbage_and_cleans_up():
+    with pytest.raises(ValueError, match="invalid JSON"):
+        DS.import_text("not a file at all")
+    with pytest.raises(ValueError, match="schema"):
+        DS.import_text("{}")
+    with pytest.raises(ValueError, match="unknown engine"):
+        DS.import_text('{"schema": "freedonia.strategy/1", "document": {"engine": "nope"}}')
+    # A file that fails parameter validation leaves nothing half-imported behind.
+    import json
+
+    bad = {
+        "schema": DS.EXPORT_SCHEMA,
+        "document": {"engine": "range_fade", "title": "pytest bad import",
+                     "universe": ["NOT_AN_INSTRUMENT"]},
+    }
+    ids_before = {d["id"] for d in DS.list_drafts()}
+    with pytest.raises(ValueError, match="unknown instrument"):
+        DS.import_text(json.dumps(bad))
+    assert {d["id"] for d in DS.list_drafts()} == ids_before
+
+
+def test_delete_removes_files_permanently():
+    doc = DS.create("pytest delete scratch", "range_fade")
+    assert (DS.drafts_root() / doc["id"]).exists()
+    DS.delete(doc["id"])
+    assert not (DS.drafts_root() / doc["id"]).exists()
+    assert not any(d["id"] == doc["id"] for d in DS.list_drafts())
+    with pytest.raises(KeyError):
+        DS.delete(doc["id"])
+
+
 def test_ai_proposal_patch_is_validated_like_a_human_edit(draft):
     """The collaborator's output obeys store.validate_patch; a bad patch is flagged, not applied."""
     errors = DS.validate_patch(draft, {"params": {"dev_atr_trigger": "lots"}})

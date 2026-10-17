@@ -1,4 +1,4 @@
-// AUTO TRADE native shell.
+// Freedonia (AUTO TRADE) native shell.
 //
 // Windowing and process supervision only, per AUTO_TRADE_SPEC section 17.3: the shell spawns
 // the existing Python backend on a free loopback port with a token it generates, waits until
@@ -176,7 +176,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("build the AUTO TRADE shell")
+        .expect("build the Freedonia shell")
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 // The backend dies with the shell: no orphaned loopback service holding
@@ -198,3 +198,4 @@ fn main() {
             }
         });
 }
+

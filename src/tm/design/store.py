@@ -467,6 +467,81 @@ def save(draft_id: str, patch: dict[str, Any]) -> dict[str, Any]:
     return doc
 
 
+#: Portable strategy-file schema identifier. The export is one human-readable text file
+#: (JSON) holding the canonical document plus the mechanism spec, so a strategy can be backed
+#: up, shared, or moved between machines without copying the candidates/ tree.
+EXPORT_SCHEMA = "freedonia.strategy/1"
+
+
+def export_text(draft_id: str) -> str:
+    """One draft as a portable text file: the canonical document plus its mechanism spec."""
+    doc = load(draft_id)
+    payload = {
+        "schema": EXPORT_SCHEMA,
+        "exported_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "document": doc,
+        "spec_markdown": spec_markdown(draft_id),
+    }
+    return json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True)
+
+
+def import_text(text: str) -> dict[str, Any]:
+    """Create a NEW draft from an exported strategy file.
+
+    The file's parameters pass through exactly the same validation as a human edit, and the
+    import logs an H12 trial like any other parameter set — a strategy file from elsewhere is
+    a hypothesis, not an exemption. A name collision gets a fresh id; nothing is overwritten.
+    """
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"not a strategy file: invalid JSON ({e})") from e
+    if not isinstance(payload, dict) or payload.get("schema") != EXPORT_SCHEMA:
+        raise ValueError(f"not a strategy file: expected schema {EXPORT_SCHEMA!r}")
+    src = payload.get("document")
+    if not isinstance(src, dict):
+        raise ValueError("not a strategy file: missing document")
+    engine = str(src.get("engine", ""))
+    if engine not in ENGINES:
+        raise ValueError(f"unknown engine {engine!r}; this build knows: {sorted(ENGINES)}")
+    title = str(src.get("title", "")).strip() or "Imported strategy"
+
+    doc = create(title, engine)
+    patch: dict[str, Any] = {}
+    for key in ("universe", "context_tf", "setup_tf", "trigger_tf",
+                "atr_stop_multiple", "max_hold_minutes"):
+        if key in src:
+            patch[key] = src[key]
+    if isinstance(src.get("params"), dict):
+        known = engine_params(engine)
+        patch["params"] = {k: v for k, v in src["params"].items() if k in known}
+    if isinstance(payload.get("spec_markdown"), str) and payload["spec_markdown"].strip():
+        patch["spec_markdown"] = payload["spec_markdown"]
+    try:
+        doc = save(doc["id"], patch)
+    except ValueError:
+        # The file failed validation (unknown instruments, out-of-range values). Leave nothing
+        # half-imported behind.
+        shutil.rmtree(_dir(doc["id"]), ignore_errors=True)
+        raise
+    _log_history(doc["id"], {"rev": doc["rev"], "event": "imported",
+                             "source_id": src.get("id"), "exported_utc": payload.get("exported_utc")})
+    return doc
+
+
+def delete(draft_id: str) -> str:
+    """Permanently remove a draft's files. Unlike archive, this does not keep a copy.
+
+    What survives on purpose: the H12 trial rows already written to the ledger. Deleting the
+    draft does not un-spend the trials it consumed — that is the whole point of H12.
+    """
+    src = _dir(_safe_id(draft_id))
+    if not src.exists():
+        raise KeyError(f"no draft named {draft_id!r}")
+    shutil.rmtree(src)
+    return draft_id
+
+
 def archive(draft_id: str) -> str:
     """Move a draft out of the active list. Nothing is deleted; history survives."""
     src = _dir(_safe_id(draft_id))

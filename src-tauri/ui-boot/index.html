@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>AUTO TRADE</title>
+<title>Freedonia</title>
 <style>
   :root { color-scheme: dark; }
   body {
@@ -16,13 +16,12 @@
   }
   .boot { text-align: center; max-width: 34rem; padding: 2rem; }
   .mark {
-    width: 10px; height: 10px;
-    background: #78A9FF;
-    border-radius: 2px;
+    width: 30px; height: 23px;
     display: inline-block;
     margin-right: 0.6rem;
+    vertical-align: -5px;
   }
-  h1 { font-size: 1rem; letter-spacing: 0.08em; display: inline; vertical-align: 1px; }
+  h1 { font-size: 1rem; letter-spacing: 0.28em; display: inline; vertical-align: 1px; }
   #status { margin-top: 1.1rem; color: #94A6BC; font-size: 0.875rem; line-height: 1.5; }
   #status.error { color: #FF929A; }
   .hint { margin-top: 1.4rem; color: #94A6BC; font-size: 0.78rem; line-height: 1.5; }
@@ -30,7 +29,16 @@
 </head>
 <body>
   <div class="boot">
-    <span class="mark" aria-hidden="true"></span><h1>AUTO TRADE</h1>
+    <svg class="mark" viewBox="0 0 96 72" aria-hidden="true">
+      <g fill="none" stroke="#78A9FF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10 18 Q48 2 86 18"/>
+        <path d="M12 34 Q48 12 84 34 Q48 54 12 34 Z"/>
+        <path d="M84 34 Q91 33 95 28"/>
+        <path d="M34 47 Q34 60 30 67"/>
+        <path d="M66 46 Q73 58 64 63 Q57 66 55.5 60.5 Q54.5 55 60 56"/>
+      </g>
+      <circle cx="48" cy="33" r="9" fill="#78A9FF"/>
+    </svg><h1>FREEDONIA</h1>
     <div id="status">Starting local services&hellip;</div>
     <div class="hint">
       The shell is supervising the Python backend on loopback. Nothing leaves this machine.

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "AUTO TRADE",
+  "productName": "Freedonia",
   "version": "0.1.0",
   "identifier": "local.autotrade.terminal",
   "build": {
@@ -10,7 +10,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "AUTO TRADE",
+        "title": "Freedonia",
         "width": 1600,
         "height": 950,
         "minWidth": 1100,

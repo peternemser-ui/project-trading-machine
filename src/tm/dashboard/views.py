@@ -1041,6 +1041,26 @@ def design_archive(draft_id: str) -> dict[str, Any]:
     return {"archived_to": DS.archive(draft_id)}
 
 
+def design_delete(draft_id: str) -> dict[str, Any]:
+    from tm.design import store as DS
+
+    return {"deleted": DS.delete(draft_id)}
+
+
+def design_export(draft_id: str) -> tuple[str, str]:
+    """(filename, text) for the portable strategy file."""
+    from tm.design import store as DS
+
+    return f"{DS._safe_id(draft_id)}.strategy.json", DS.export_text(draft_id)
+
+
+def design_import(text: str) -> dict[str, Any]:
+    from tm.design import store as DS
+
+    doc = DS.import_text(text)
+    return {**doc, "spec_markdown": DS.spec_markdown(doc["id"])}
+
+
 def design_test(draft_id: str, symbol: str = "", regime: str = "") -> dict[str, Any]:
     """Stop-stage scan for a draft: where does the pipeline refuse it, and how often would it
     fire? A diagnostic on synthetic bars — labelled that way, never promotion evidence."""

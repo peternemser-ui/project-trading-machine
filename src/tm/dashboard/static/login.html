@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Freedonia — sign in</title>
+<link rel="icon" type="image/svg+xml" href="horus.svg">
+<link rel="stylesheet" href="login.css">
+</head>
+<body>
+
+<main class="gate" aria-labelledby="gate-title">
+  <svg class="gate-logo" viewBox="0 0 96 72" role="img" aria-label="Eye of Horus">
+    <g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10 18 Q48 2 86 18"/>
+      <path d="M12 34 Q48 12 84 34 Q48 54 12 34 Z"/>
+      <path d="M84 34 Q91 33 95 28"/>
+      <path d="M34 47 Q34 60 30 67"/>
+      <path d="M66 46 Q73 58 64 63 Q57 66 55.5 60.5 Q54.5 55 60 56"/>
+    </g>
+    <circle cx="48" cy="33" r="8.5" fill="currentColor"/>
+  </svg>
+
+  <h1 id="gate-title">FREEDONIA</h1>
+  <p class="gate-sub">Local trading workstation. Loopback only; nothing leaves this machine.</p>
+
+  <form id="gate-form" novalidate>
+    <label for="gate-key">Access key</label>
+    <input id="gate-key" type="password" autocomplete="off" spellcheck="false"
+           placeholder="Session key from the launcher terminal" autofocus>
+    <button id="gate-go" type="submit">Enter</button>
+  </form>
+
+  <p id="gate-error" class="gate-error" role="alert" hidden></p>
+  <p class="gate-hint">
+    The session key is printed by <code>python tools/dashboard.py</code> when the server starts.
+    A restart issues a new key. Opening the printed URL signs you in directly.
+  </p>
+</main>
+
+<script src="login.js"></script>
+</body>
+</html>

@@ -1271,6 +1271,14 @@ function applyTheme(t) {
 }
 
 $("refresh").addEventListener("click", load);
+$("signout").addEventListener("click", async () => {
+  // End this browser session only: clear the cookie server-side, land on the sign-in gate.
+  // The server and anything it supervises keep running.
+  try {
+    await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
+  } catch { /* server gone — the gate will say so */ }
+  window.location.replace("/");
+});
 $("card-close").addEventListener("click", closeCard);
 $("card-backdrop").addEventListener("click", closeCard);
 $("attn-chip").addEventListener("click", () => toggleAttn());

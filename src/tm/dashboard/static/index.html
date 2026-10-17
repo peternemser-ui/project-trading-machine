@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>AUTO TRADE</title>
+<title>Freedonia</title>
+<link rel="icon" type="image/svg+xml" href="horus.svg">
 <link rel="stylesheet" href="design-tokens.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="views.css">
@@ -25,8 +26,17 @@
 <!-- ===================== global header (44px) ===================== -->
 <header class="appshell" role="banner">
   <div class="shell-brand">
-    <span class="mark" aria-hidden="true"></span>
-    <h1>AUTO TRADE</h1>
+    <svg class="brand-logo" viewBox="0 0 96 72" aria-hidden="true">
+      <g fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10 18 Q48 2 86 18"/>
+        <path d="M12 34 Q48 12 84 34 Q48 54 12 34 Z"/>
+        <path d="M84 34 Q91 33 95 28"/>
+        <path d="M34 47 Q34 60 30 67"/>
+        <path d="M66 46 Q73 58 64 63 Q57 66 55.5 60.5 Q54.5 55 60 56"/>
+      </g>
+      <circle cx="48" cy="33" r="9" fill="currentColor"/>
+    </svg>
+    <h1>FREEDONIA</h1>
     <span id="env-badge" class="env-badge demo" title="">DEMO</span>
     <span id="account-alias" class="scope">&mdash;</span>
   </div>
@@ -44,6 +54,7 @@
     <span id="stamp" class="stamp">&mdash;</span>
     <button id="theme" type="button" class="btn-quiet" aria-label="Switch theme">Theme</button>
     <button id="refresh" type="button" class="btn">Refresh</button>
+    <button id="signout" type="button" class="btn-quiet" title="End this browser session. The server keeps running.">Sign out</button>
   </div>
 </header>
 
@@ -339,6 +350,9 @@
     <!-- strategy tree -->
     <aside class="rail" aria-labelledby="g-tree-h">
       <button id="g-new" type="button" class="btn newstrat">+ New strategy</button>
+      <button id="g-import" type="button" class="btn-quiet newstrat">Load strategy file&hellip;</button>
+      <input id="g-import-file" type="file" accept=".json,.txt,application/json,text/plain" hidden
+             aria-label="Strategy file to load">
       <h2 id="g-tree-h" class="rail-title">My strategies</h2>
       <p class="rail-note">Versioned drafts. Every parameter change is logged as a trial (H12). No draft becomes executable for production by being saved.</p>
       <ul id="g-tree-drafts" class="dtree"></ul>
@@ -384,7 +398,9 @@
             <option value="3000">3,000 bars</option>
           </select>
           <button id="g-desk" type="button" class="btn-quiet">Open in Trading Desk</button>
+          <button id="g-export" type="button" class="btn-quiet" title="Save this strategy as a portable text file">Save to file</button>
           <button id="g-archive" type="button" class="btn-quiet">Archive</button>
+          <button id="g-delete" type="button" class="btn-quiet danger" title="Permanently remove this draft's files">Delete</button>
           <span class="cap">No Trade-live button exists in this editor, by specification. Promotion runs through Module 10.</span>
         </div>
 
