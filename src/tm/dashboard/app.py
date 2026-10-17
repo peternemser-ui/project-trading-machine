@@ -8,6 +8,9 @@ ledger:
 2. every request's client address must be a loopback address;
 3. every request must carry the session token, as a cookie or a ``?t=`` parameter.
 
+Check 3 is currently OFF by operator decision (2026-10-17, "remove the security login for
+now"): see ``_open_access``. Checks 1 and 2 are not optional and never were.
+
 No data leaves the machine. There is no outbound request anywhere in this module, and the page
 loads no external scripts, styles or fonts.
 
@@ -51,6 +54,16 @@ SESSION_TOKEN = os.environ.get("TM_SESSION_TOKEN") or secrets.token_urlsafe(32)
 #: the per-process session key. Read at call time so a supervising launcher can set it.
 PASSWORD_ENV = "FREEDONIA_PASSWORD"
 
+#: Operator decision 2026-10-17: the sign-in gate is OFF for now. Loopback-only remains in
+#: force on every request — nothing off this machine can connect either way — but the token
+#: check is skipped unless the operator sets FREEDONIA_REQUIRE_LOGIN=1, which restores the
+#: gate exactly as it was. Read at call time so a restart is not needed to test both modes.
+REQUIRE_LOGIN_ENV = "FREEDONIA_REQUIRE_LOGIN"
+
+
+def _open_access() -> bool:
+    return os.environ.get(REQUIRE_LOGIN_ENV, "") != "1"
+
 app = FastAPI(title="Freedonia", docs_url=None, redoc_url=None, openapi_url=None)
 
 
@@ -81,8 +94,10 @@ def _loopback_only(request: Request) -> None:
 
 
 def _authorise(request: Request) -> None:
-    """Loopback origin plus a valid token. Both, every request."""
+    """Loopback origin always; plus a valid token when the sign-in gate is enabled."""
     _loopback_only(request)
+    if _open_access():
+        return
     supplied = request.query_params.get("t") or request.cookies.get(TOKEN_COOKIE) or ""
     if not _valid_key(supplied):
         raise HTTPException(
@@ -118,7 +133,7 @@ async def index(request: Request) -> Response:
     """
     _loopback_only(request)
     supplied = request.query_params.get("t") or request.cookies.get(TOKEN_COOKIE) or ""
-    if not _valid_key(supplied):
+    if not _open_access() and not _valid_key(supplied):
         resp = FileResponse(STATIC / "login.html", media_type="text/html")
         resp.headers["Cache-Control"] = "no-store, max-age=0"
         return resp
@@ -159,6 +174,14 @@ async def logout(request: Request) -> Response:
 
 # Gate assets: served before a session exists, so they carry no data and skip only the token
 # check, never the loopback check.
+
+
+@app.get("/api/access")
+async def access_mode(request: Request) -> JSONResponse:
+    """Whether the sign-in gate is active, so the UI can hide the Sign out control when it
+    would do nothing. Carries no data beyond that one bit."""
+    _loopback_only(request)
+    return JSONResponse({"open_access": _open_access()})
 
 
 @app.get("/login.css")

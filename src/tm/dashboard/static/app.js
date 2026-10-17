@@ -1280,6 +1280,12 @@ $("guide-open").addEventListener("click", () => toggleGuide(true));
 $("guide-close").addEventListener("click", () => toggleGuide(false));
 $("guide-backdrop").addEventListener("click", () => toggleGuide(false));
 
+// With the sign-in gate off, Sign out would do nothing — hide it rather than lie.
+fetch("/api/access", { credentials: "same-origin" })
+  .then((r) => r.json())
+  .then((d) => { if (d.open_access) $("signout").hidden = true; })
+  .catch(() => { /* older server without the probe: leave the button */ });
+
 $("refresh").addEventListener("click", load);
 $("signout").addEventListener("click", async () => {
   // End this browser session only: clear the cookie server-side, land on the sign-in gate.

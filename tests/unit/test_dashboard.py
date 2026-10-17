@@ -328,6 +328,19 @@ def test_session_token_is_long_and_random():
     assert len(SESSION_TOKEN) >= 32
 
 
+def test_open_access_default_and_gate_restore(monkeypatch):
+    """Operator decision 2026-10-17: the token gate is off unless FREEDONIA_REQUIRE_LOGIN=1.
+    The loopback checks are not covered by this flag and stay mandatory."""
+    from tm.dashboard.app import REQUIRE_LOGIN_ENV, _open_access
+
+    monkeypatch.delenv(REQUIRE_LOGIN_ENV, raising=False)
+    assert _open_access()
+    monkeypatch.setenv(REQUIRE_LOGIN_ENV, "1")
+    assert not _open_access()
+    monkeypatch.setenv(REQUIRE_LOGIN_ENV, "0")
+    assert _open_access()
+
+
 def test_valid_key_accepts_token_and_optional_passphrase(monkeypatch):
     """The sign-in gate accepts the per-process session key, and an operator passphrase only
     when one is actually configured. An empty passphrase is never a key."""

@@ -53,7 +53,9 @@ def main() -> int:
         return 0
 
     n = store.count_rows("decisions.csv")
-    url = f"http://127.0.0.1:{a.port}/?t={SESSION_TOKEN}"
+    gate_on = os.environ.get("FREEDONIA_REQUIRE_LOGIN", "") == "1"
+    url = f"http://127.0.0.1:{a.port}/?t={SESSION_TOKEN}" if gate_on \
+        else f"http://127.0.0.1:{a.port}/"
 
     print()
     # ASCII on purpose: the Windows console codepage mangles anything fancier.
@@ -67,16 +69,24 @@ def main() -> int:
         print("      TM_LEDGER_ROOT=./demo python tools/make_demo_data.py")
         print("      python tools/dashboard.py --ledger ./demo")
     print()
-    print("  Open this URL. It contains a one-time session token for this process only:")
-    print()
-    print(f"      {url}")
-    print()
-    print(f"  Or open http://127.0.0.1:{a.port}/ and sign in with this session key:")
-    print()
-    print(f"      {SESSION_TOKEN}")
-    print()
-    print("  (Set the FREEDONIA_PASSWORD environment variable to also accept a passphrase")
-    print("   of your own at the sign-in screen.)")
+    if gate_on:
+        print("  Open this URL. It contains a one-time session token for this process only:")
+        print()
+        print(f"      {url}")
+        print()
+        print(f"  Or open http://127.0.0.1:{a.port}/ and sign in with this session key:")
+        print()
+        print(f"      {SESSION_TOKEN}")
+        print()
+        print("  (Set the FREEDONIA_PASSWORD environment variable to also accept a passphrase")
+        print("   of your own at the sign-in screen.)")
+    else:
+        print("  Open:")
+        print()
+        print(f"      {url}")
+        print()
+        print("  Sign-in gate is OFF (operator decision). To restore it:")
+        print("      setx FREEDONIA_REQUIRE_LOGIN 1   (then restart from a fresh terminal)")
     print()
     print("  Bound to 127.0.0.1. Nothing else on your network can reach it, and no data")
     print("  leaves this machine. Ctrl+C to stop.")
