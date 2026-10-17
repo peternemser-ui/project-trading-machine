@@ -985,3 +985,47 @@ tbody tr.clickable:hover, tbody tr.clickable:focus-visible { background: var(--g
 
 /* Strategy Studio section strip: Design | Evidence & tests, one unit, two sections. */
 .studio-strip { padding: var(--gap) var(--gap) 0; max-width: 108rem; }
+
+/* Step labels and the Optimize (Step 5) tab. */
+.step-title { color: var(--text-secondary); }
+.step-label {
+  font-size: var(--fs-meta);
+  font-weight: 650;
+  color: var(--text-secondary);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.opt-row { display: flex; align-items: center; gap: 0.7rem; margin: 0.7rem 0; flex-wrap: wrap; }
+.opt-row select {
+  height: var(--control-h); background: var(--surface-raised); color: var(--text-primary);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-control);
+  font-size: var(--fs-grid); padding: 0 0.4rem;
+}
+.opt-params {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr));
+  gap: 0.5rem; margin: 0.4rem 0 0.8rem;
+}
+.opt-param {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.55rem;
+  background: var(--surface-raised); border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control); padding: 0.5rem 0.6rem; cursor: pointer;
+  align-items: start;
+}
+.opt-param input[type="checkbox"] { margin-top: 0.2rem; }
+.opt-param .d-sub { display: block; }
+.opt-values {
+  width: 100%; margin-top: 0.3rem; height: 30px; padding: 0 0.45rem;
+  background: var(--surface-panel); color: var(--text-primary);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-control);
+  font-size: var(--fs-meta);
+}
+.opt-values:disabled { opacity: 0.45; }
+.opt-progress {
+  margin: 0.6rem 0; padding: 0.5rem 0.7rem;
+  background: var(--surface-raised); border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control); font-variant-numeric: tabular-nums;
+}
+#opt-results td.v.good { color: var(--good); }
+#opt-results td.v.bad { color: var(--critical); }
+#opt-results td, #opt-results th { white-space: nowrap; }
+#opt-results td.mono { white-space: normal; }

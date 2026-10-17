@@ -406,6 +406,7 @@
 
     <!-- strategy tree -->
     <aside class="rail" aria-labelledby="g-tree-h">
+      <h2 class="rail-title step-title">Step 1 &middot; Create or pick a strategy</h2>
       <button id="g-new" type="button" class="btn newstrat">+ New strategy</button>
       <button id="g-import" type="button" class="btn-quiet newstrat">Load strategy file&hellip;</button>
       <input id="g-import-file" type="file" accept=".json,.txt,application/json,text/plain" hidden
@@ -424,9 +425,10 @@
         <div class="design-head">
           <h2 id="g-h">&mdash;</h2>
           <div class="viewswitch" role="tablist" aria-label="Editor views">
-            <button class="vbtn is-on" data-gview="describe" role="tab" aria-selected="true">Describe</button>
-            <button class="vbtn" data-gview="configure" role="tab" aria-selected="false">Configure</button>
-            <button class="vbtn" data-gview="chart" role="tab" aria-selected="false">Chart</button>
+            <button class="vbtn is-on" data-gview="describe" role="tab" aria-selected="true">2 &middot; Describe</button>
+            <button class="vbtn" data-gview="configure" role="tab" aria-selected="false">3 &middot; Configure</button>
+            <button class="vbtn" data-gview="chart" role="tab" aria-selected="false">4 &middot; Chart</button>
+            <button class="vbtn" data-gview="optimize" role="tab" aria-selected="false">5 &middot; Optimize</button>
             <button class="vbtn" data-gview="visual" role="tab" aria-selected="false">Visual rules</button>
             <button class="vbtn" data-gview="code" role="tab" aria-selected="false">Code</button>
           </div>
@@ -440,12 +442,14 @@
         </div>
         <div id="g-configure" class="gview" hidden></div>
         <div id="g-chart" class="gview" hidden></div>
+        <div id="g-optimize" class="gview" hidden></div>
         <div id="g-visual" class="gview" hidden></div>
         <pre id="g-code" class="gview codeview" hidden></pre>
 
         <div id="g-errors" class="gerrors" hidden></div>
 
         <div class="design-actions">
+          <span class="step-label">Step 6 &middot; Test &amp; keep</span>
           <button id="g-save" type="button" class="btn">Save draft</button>
           <button id="g-test" type="button" class="btn-quiet">Test signal scan</button>
           <button id="g-sim" type="button" class="btn-quiet">Run simulation</button>
@@ -468,7 +472,7 @@
     <!-- Claude collaborator -->
     <aside class="airail">
       <section class="panel" aria-labelledby="ai-h">
-        <h2 id="ai-h">Claude collaborator</h2>
+        <h2 id="ai-h">Step 7 &middot; Claude collaborator</h2>
         <p class="sub">
           Proposes a reviewable draft diff — never applies anything itself, never touches risk
           limits or the mandate. Applying a proposal is your action and logs a trial like any

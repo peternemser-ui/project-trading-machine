@@ -800,6 +800,49 @@ async def design_preview(request: Request) -> JSONResponse:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
+@app.post("/api/design/sweep/suggest")
+async def design_sweep_suggest(request: Request) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    body = await _json_body(request)
+    try:
+        return JSONResponse(
+            views.design_sweep_suggest(str(body.get("id", "")), list(body.get("params") or []))
+        )
+    except (KeyError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.post("/api/design/sweep")
+async def design_sweep(request: Request) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    body = await _json_body(request)
+    try:
+        return JSONResponse(
+            views.design_sweep_start(
+                str(body.get("id", "")),
+                symbol=str(body.get("symbol", "")),
+                grid=body.get("grid") or {},
+            )
+        )
+    except (KeyError, ValueError, TypeError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.get("/api/design/sweep/status")
+async def design_sweep_status(request: Request) -> JSONResponse:
+    _authorise(request)
+    from tm.dashboard import views
+
+    try:
+        return JSONResponse(views.design_sweep_status(str(request.query_params.get("id", ""))))
+    except (KeyError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
 @app.post("/api/design/ai")
 async def design_ai(request: Request) -> JSONResponse:
     _authorise(request)

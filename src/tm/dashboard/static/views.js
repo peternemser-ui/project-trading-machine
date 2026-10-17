@@ -741,10 +741,15 @@ function selectG(kind, id) {
   $("g-visual").dataset.loaded = "";
   const gc = $("g-chart");
   gc.replaceChildren(el("p", { class: "cap" },
-    "Open this tab to chart the strategy's own indicators and signal markers on synthetic bars."));
+    "Open this tab to chart the strategy's own indicators and signal markers."));
   gc.dataset.loaded = "";
   delete gc.dataset.symbol;
   delete gc.dataset.regime;
+  stopSweepPoll();
+  const go = $("g-optimize");
+  go.replaceChildren(el("p", { class: "cap" },
+    "Open this tab to search threshold combinations with real computation — every variant logged as a trial (H12)."));
+  go.dataset.loaded = "";
 
   // Actions only make sense on drafts; they stay visible and say why otherwise.
   for (const [bid, why] of [
@@ -776,11 +781,12 @@ function showGView(name) {
     b.classList.toggle("is-on", on);
     b.setAttribute("aria-selected", on ? "true" : "false");
   }
-  for (const v of ["describe", "configure", "chart", "visual", "code"]) {
+  for (const v of ["describe", "configure", "chart", "optimize", "visual", "code"]) {
     $("g-" + v).hidden = v !== name;
   }
   if (name === "visual" && !$("g-visual").dataset.loaded) renderVisual();
   if (name === "chart" && !$("g-chart").dataset.loaded) renderChart();
+  if (name === "optimize" && !$("g-optimize").dataset.loaded) renderOptimize();
 }
 
 function engineOf(doc) {
@@ -1246,6 +1252,268 @@ function drawPreview(mount, d, doc) {
       "No signals fired in this window. A high no-trade rate is expected and is not a malfunction."));
   }
   mount.appendChild(det);
+}
+
+/* Optimize (Step 5): a parameter sweep through the real engine on stored data, run as a
+ * backend job. The search cost is priced in — every variant is a logged trial (H12) — and the
+ * leaderboard always shows in-sample AND out-of-sample, because an in-sample winner that
+ * decays out of sample is the search finding noise, which is the normal outcome. */
+
+let GSWEEP_TIMER = null;
+
+function stopSweepPoll() {
+  if (GSWEEP_TIMER) { clearInterval(GSWEEP_TIMER); GSWEEP_TIMER = null; }
+}
+
+async function renderOptimize() {
+  const mount = $("g-optimize");
+  const doc = findDoc(GSEL);
+  if (!doc) return;
+  mount.dataset.loaded = "1";
+  mount.replaceChildren();
+  if (GSEL.kind !== "draft") {
+    mount.appendChild(el("div", { class: "empty" },
+      "Built-ins are read-only. Create a draft with this engine (Step 1) to optimize it."));
+    return;
+  }
+  const eng = engineOf(doc);
+
+  mount.appendChild(el("p", { class: "cap" },
+    "Search a grid of threshold combinations through the real engine on the stored data. " +
+    "Honesty is built in: every variant is logged as a trial (H12) and raises this strategy's " +
+    "promotion bar; ranking is in-sample and the out-of-sample columns are the verdict."));
+
+  // 5a — instrument
+  const rowA = el("div", { class: "opt-row" });
+  rowA.appendChild(el("span", { class: "step-label" }, "5a · Instrument"));
+  const symSel = el("select", { id: "opt-symbol", "aria-label": "Instrument to sweep on" });
+  for (const s of doc.universe) symSel.appendChild(el("option", { value: s }, s));
+  rowA.appendChild(symSel);
+  mount.appendChild(rowA);
+
+  // 5b — thresholds to sweep (1-4), with editable value lists suggested by the server
+  mount.appendChild(el("p", { class: "step-label" },
+    "5b · Pick one to four thresholds to search (values are editable, comma-separated)"));
+  const pbox = el("div", { class: "opt-params" });
+  for (const p of eng.params) {
+    const lab = el("label", { class: "opt-param" });
+    const cb = el("input", { type: "checkbox", value: p.key, "data-optparam": p.key });
+    lab.appendChild(cb);
+    const body = el("div");
+    body.appendChild(el("strong", { class: "mono" }, p.key));
+    body.appendChild(el("span", { class: "d-sub" }, ` default ${p.default}${p.note ? " — " + p.note : ""}`));
+    const vals = el("input", {
+      type: "text", class: "opt-values mono", "data-optvalues": p.key,
+      "aria-label": `Values for ${p.key}`, placeholder: "pick to fill suggested values",
+    });
+    vals.disabled = true;
+    body.appendChild(vals);
+    lab.appendChild(body);
+    pbox.appendChild(lab);
+    cb.addEventListener("change", () => refreshGrid(doc));
+    vals.addEventListener("input", () => updateVariantCount());
+  }
+  mount.appendChild(pbox);
+
+  // 5c — launch
+  const rowC = el("div", { class: "opt-row" });
+  rowC.appendChild(el("span", { class: "step-label" }, "5c · Run the search"));
+  const start = el("button", { type: "button", class: "btn", id: "opt-start" }, "Start sweep");
+  start.disabled = true;
+  start.addEventListener("click", () => startSweep(doc));
+  rowC.appendChild(start);
+  rowC.appendChild(el("span", { class: "cap", id: "opt-count" }, "No thresholds picked."));
+  mount.appendChild(rowC);
+
+  mount.appendChild(el("div", { id: "opt-progress", class: "opt-progress", hidden: "" }));
+  mount.appendChild(el("div", { id: "opt-results" }));
+
+  // A finished or running sweep from earlier survives tab switches; show it.
+  pollSweep(doc, { once: true });
+}
+
+function sweepGrid() {
+  const grid = {};
+  for (const cb of document.querySelectorAll("input[data-optparam]:checked")) {
+    const txt = (document.querySelector(`input[data-optvalues="${cb.value}"]`) || {}).value || "";
+    const vals = txt.split(",").map((s) => Number(s.trim())).filter((v) => Number.isFinite(v));
+    if (vals.length) grid[cb.value] = vals;
+  }
+  return grid;
+}
+
+function updateVariantCount() {
+  const grid = sweepGrid();
+  const ks = Object.keys(grid);
+  let n = ks.length ? 1 : 0;
+  for (const k of ks) n *= grid[k].length;
+  const ok = ks.length >= 1 && ks.length <= 4 && n >= 2 && n <= 400;
+  $("opt-start").disabled = !ok;
+  $("opt-count").textContent = !ks.length
+    ? "No thresholds picked."
+    : `${n} variants = ${ks.map((k) => `${grid[k].length} ${k}`).join(" × ")}` +
+      (n > 400 ? " — over the 400-variant cap; trim some values." : ". Each one is a logged trial.");
+}
+
+async function refreshGrid(doc) {
+  const picked = [...document.querySelectorAll("input[data-optparam]:checked")].map((c) => c.value);
+  for (const inp of document.querySelectorAll("input[data-optvalues]")) {
+    const on = picked.includes(inp.dataset.optvalues);
+    inp.disabled = !on;
+    if (!on) inp.value = "";
+  }
+  if (picked.length) {
+    try {
+      const d = await postJSON("/api/design/sweep/suggest", { id: doc.id, params: picked });
+      for (const [k, vals] of Object.entries(d.grid)) {
+        const inp = document.querySelector(`input[data-optvalues="${k}"]`);
+        if (inp && !inp.value) inp.value = vals.join(", ");
+      }
+    } catch (e) {
+      alert_("Could not suggest ranges: " + e.message);
+    }
+  }
+  updateVariantCount();
+}
+
+async function startSweep(doc) {
+  const grid = sweepGrid();
+  const symbol = $("opt-symbol").value;
+  $("opt-start").disabled = true;
+  try {
+    const r = await postJSON("/api/design/sweep", { id: doc.id, symbol, grid });
+    $("opt-progress").hidden = false;
+    $("opt-progress").textContent = `${r.note} Preparing feature sets…`;
+    $("opt-results").replaceChildren();
+    pollSweep(doc);
+  } catch (e) {
+    alert_("Sweep not started: " + e.message);
+    updateVariantCount();
+  }
+}
+
+function pollSweep(doc, { once = false } = {}) {
+  stopSweepPoll();
+  const tick = async () => {
+    let st;
+    try {
+      st = await getJSON(`/api/design/sweep/status?id=${encodeURIComponent(doc.id)}`);
+    } catch {
+      return;
+    }
+    if (!st.exists) return;
+    const prog = $("opt-progress");
+    if (st.running && st.progress) {
+      prog.hidden = false;
+      prog.textContent = `Sweeping: ${st.progress.done} / ${st.progress.total} variants (${st.progress.stage})…`;
+      if (once) pollSweep(doc); // something is running — keep watching
+      return;
+    }
+    stopSweepPoll();
+    if (st.error) {
+      prog.hidden = false;
+      prog.textContent = "Sweep refused: " + st.error.error;
+      updateVariantCount();
+      return;
+    }
+    if (st.results) {
+      prog.hidden = false;
+      prog.textContent = `Finished ${st.results.variants} variants × ${st.results.bars_evaluated_per_variant} bars on ${st.results.symbol}.`;
+      renderSweepResults(doc, st.results);
+      if ($("opt-start")) updateVariantCount();
+    }
+  };
+  tick();
+  if (!once) GSWEEP_TIMER = setInterval(tick, 2000);
+}
+
+function renderSweepResults(doc, res) {
+  const box = $("opt-results");
+  box.replaceChildren();
+  box.appendChild(el("p", { class: "cap" },
+    `${res.synthetic ? "SYNTHETIC data — " : ""}${res.data_source} · split at ${res.split.split_ts} ` +
+    `(first ${Math.round(res.split.is_fraction * 100)}% fits, the rest judges) · exit model: ${res.exit_model}`));
+
+  const wrap = el("div", { class: "table-wrap" });
+  const table = el("table");
+  const thead = el("thead");
+  const hr = el("tr");
+  for (const h of ["#", "Parameters", "Signals", "IS n", "IS exp (R)", "IS win", "OOS n", "OOS exp (R)", "OOS win", "OOS keeps", ""]) {
+    hr.appendChild(el("th", {}, h));
+  }
+  thead.appendChild(hr);
+  table.appendChild(thead);
+  const tbody = el("tbody");
+  for (const r of res.rows.slice(0, 40)) {
+    const tr = el("tr");
+    tr.appendChild(el("td", {}, String(r.rank)));
+    tr.appendChild(el("td", { class: "mono" },
+      Object.entries(r.params).map(([k, v]) => `${k}=${v}`).join("  ")));
+    tr.appendChild(el("td", {}, String(r.signals)));
+    tr.appendChild(el("td", {}, String(r.is_n)));
+    const isExp = el("td", { class: r.is_expectancy_r > 0 ? "v good" : "" }, r.is_expectancy_r.toFixed(3));
+    tr.appendChild(isExp);
+    tr.appendChild(el("td", {}, (r.is_win_rate * 100).toFixed(0) + "%"));
+    tr.appendChild(el("td", {}, String(r.oos_n)));
+    const oosExp = el("td", { class: r.oos_expectancy_r > 0 ? "v good" : (r.oos_n ? "v bad" : "") },
+      r.oos_n ? r.oos_expectancy_r.toFixed(3) : "—");
+    tr.appendChild(oosExp);
+    tr.appendChild(el("td", {}, r.oos_n ? (r.oos_win_rate * 100).toFixed(0) + "%" : "—"));
+    tr.appendChild(el("td", {},
+      !r.sufficient ? "insufficient sample"
+        : r.oos_retention === null ? "—"
+        : (r.oos_retention * 100).toFixed(0) + "%"));
+    const act = el("td");
+    const use = el("button", { type: "button", class: "btn-quiet" }, "Use in Configure");
+    use.addEventListener("click", () => applySweepRow(r));
+    act.appendChild(use);
+    tr.appendChild(act);
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+  box.appendChild(wrap);
+  if (res.rows.length > 40) {
+    box.appendChild(el("p", { class: "cap" }, `Top 40 of ${res.rows.length} shown; all are in the logs.`));
+  }
+  box.appendChild(el("p", { class: "cap" }, res.honesty));
+
+  const actions = el("div", { class: "opt-row" });
+  const ask = el("button", { type: "button", class: "btn" }, "Ask Claude to interpret this sweep");
+  ask.disabled = !(GD.ai && GD.ai.available);
+  if (ask.disabled) ask.title = (GD.ai && GD.ai.reason) || "Collaborator unavailable.";
+  ask.addEventListener("click", () => {
+    const top = res.rows.slice(0, 8).map((r) =>
+      `#${r.rank} ${Object.entries(r.params).map(([k, v]) => `${k}=${v}`).join(" ")} | ` +
+      `IS n=${r.is_n} exp=${r.is_expectancy_r}R win=${(r.is_win_rate * 100).toFixed(0)}% | ` +
+      `OOS n=${r.oos_n} exp=${r.oos_expectancy_r}R keeps=${r.oos_retention === null ? "n/a" : r.oos_retention}`
+    ).join("\n");
+    $("ai-request").value =
+      `I swept ${res.variants} variants of ${res.params_swept.join(", ")} on ${res.symbol} ` +
+      `(${res.synthetic ? "synthetic" : "real"} data, IS/OOS split at ${res.split.split_ts}). Top rows:\n${top}\n\n` +
+      `Interpret this honestly: which rows look like a stable region rather than an isolated peak, ` +
+      `how bad is the IS→OOS decay, and is there a parameter change worth proposing — or should I ` +
+      `leave the defaults alone? If a change is justified, propose it as a patch.`;
+    $("ai-request").focus();
+  });
+  actions.appendChild(ask);
+  actions.appendChild(el("span", { class: "cap" },
+    "Interpretation goes through Step 7; applying any change is your explicit Save on Step 3."));
+  box.appendChild(actions);
+}
+
+function applySweepRow(row) {
+  for (const [k, v] of Object.entries(row.params)) {
+    const inp = document.querySelector(`#g-configure input[data-param="${k}"]`);
+    if (inp) inp.value = String(v);
+  }
+  showGView("configure");
+  const er = $("g-errors");
+  er.hidden = false;
+  er.className = "gerrors ok";
+  er.textContent =
+    "Sweep values filled into Configure (Step 3). Review them, then Save draft — the save logs a trial (H12). Nothing is applied until you save.";
+  setTimeout(() => { er.hidden = true; er.className = "gerrors"; }, 8000);
 }
 
 // ----- new strategy dialog

@@ -7,6 +7,7 @@ tests and the CLI without starting a server.
 from __future__ import annotations
 
 import inspect
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -1274,6 +1275,89 @@ def design_preview(name: str, symbol: str = "", regime: str = "") -> dict[str, A
             f"signal verdicts, not trades."
         ),
     }
+
+
+def _sweep_dir(draft_id: str) -> Any:
+    from tm.design import store as DS
+
+    return project_root() / "candidates" / DS._safe_id(draft_id) / "sweeps" / "latest"
+
+
+def design_sweep_suggest(draft_id: str, params: list[str]) -> dict[str, Any]:
+    from tm.design import store as DS
+    from tm.design import sweep
+
+    doc = DS.load(draft_id)
+    grid = sweep.suggest_grid(doc["engine"], [str(p) for p in params])
+    n = 1
+    for v in grid.values():
+        n *= len(v)
+    return {"grid": grid, "variants": n, "max_variants": sweep.MAX_VARIANTS}
+
+
+def design_sweep_start(draft_id: str, symbol: str, grid: dict[str, Any]) -> dict[str, Any]:
+    """Launch the optimizer as a subprocess and return immediately; progress is polled.
+
+    The validation that matters (params belong to the engine, variant cap, enough data)
+    happens inside the sweep itself, which writes error.json rather than half a result.
+    """
+    import json as _json
+    import shutil as _shutil
+
+    from tm.design import store as DS
+    from tm.design import sweep
+
+    doc = DS.load(draft_id)  # KeyError -> 400 if the draft is gone
+    symbol = symbol or doc["universe"][0]
+    clean_grid: dict[str, list[float]] = {}
+    for k, vals in (grid or {}).items():
+        clean_grid[str(k)] = [float(v) for v in vals]
+    if not clean_grid:
+        raise ValueError("pick at least one threshold to sweep")
+    n = 1
+    for v in clean_grid.values():
+        n *= max(1, len(v))
+    if n > sweep.MAX_VARIANTS:
+        raise ValueError(f"{n} variants exceeds the cap of {sweep.MAX_VARIANTS}; shrink the grid")
+
+    d = _sweep_dir(draft_id)
+    if d.exists():
+        _shutil.rmtree(d)  # one live sweep per draft; past results live in trials.csv anyway
+    d.mkdir(parents=True)
+    grid_path = d / "grid.json"
+    grid_path.write_text(_json.dumps(clean_grid), encoding="utf-8")
+
+    root = project_root()
+    env = {**os.environ, "PYTHONPATH": str(root / "src")}
+    subprocess.Popen(
+        [sys.executable, "-m", "tm.design.sweep",
+         "--draft", doc["id"], "--symbol", symbol,
+         "--grid-json", str(grid_path), "--out", str(d)],
+        cwd=root, env=env,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    return {"ok": True, "variants": n, "symbol": symbol,
+            "note": f"Sweep started: {n} variants. Every variant is logged as a trial (H12)."}
+
+
+def design_sweep_status(draft_id: str) -> dict[str, Any]:
+    import json as _json
+
+    d = _sweep_dir(draft_id)
+    out: dict[str, Any] = {"exists": d.exists(), "running": False}
+    if not d.exists():
+        return out
+    for name in ("progress", "results", "error"):
+        p = d / f"{name}.json"
+        if p.exists():
+            try:
+                out[name] = _json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, _json.JSONDecodeError):
+                continue
+    prog = out.get("progress") or {}
+    out["running"] = ("results" not in out and "error" not in out
+                      and prog.get("done", 0) <= prog.get("total", 0))
+    return out
 
 
 def design_ai_propose(draft_id: str, request: str) -> dict[str, Any]:

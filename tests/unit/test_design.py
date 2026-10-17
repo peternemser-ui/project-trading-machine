@@ -271,6 +271,53 @@ def test_delete_removes_files_permanently():
         DS.delete(doc["id"])
 
 
+def test_sweep_prices_in_its_own_search(monkeypatch, tmp_path):
+    """The optimizer: every variant runs through the real engine, every variant is a logged
+    trial (H12), results carry the IS/OOS split, and oversized grids are refused."""
+    from tm.design import sweep
+
+    import tm.data.store as data_store
+
+    monkeypatch.setattr(data_store, "available", lambda **k: {})  # hermetic: synthetic path
+
+    doc = DS.create("pytest sweep scratch", "rsi_reversion")
+    try:
+        grid = sweep.suggest_grid("rsi_reversion", ["rsi_oversold", "rsi_overbought"])
+        assert set(grid) == {"rsi_oversold", "rsi_overbought"}
+        assert all(len(v) >= 3 for v in grid.values())
+
+        with pytest.raises(ValueError, match="not a parameter"):
+            sweep.run_sweep(doc["id"], doc["universe"][0], {"nope": [1.0]}, tmp_path / "a")
+        with pytest.raises(ValueError, match="cap"):
+            sweep.run_sweep(doc["id"], doc["universe"][0],
+                            {"rsi_oversold": [float(i) for i in range(25)],
+                             "rsi_overbought": [float(i) for i in range(25)]}, tmp_path / "b")
+        with pytest.raises(ValueError, match="universe"):
+            sweep.run_sweep(doc["id"], "NOPE_SYM", {"rsi_oversold": [30.0]}, tmp_path / "c")
+
+        before = len(ledger_store.read_rows("trials.csv"))
+        small = {"rsi_oversold": [25.0, 30.0], "rsi_overbought": [70.0]}
+        out = tmp_path / "sweep"
+        res = sweep.run_sweep(doc["id"], doc["universe"][0], small, out)
+
+        assert res["variants"] == 2
+        assert len(res["rows"]) == 2
+        assert (out / "results.json").exists() and (out / "progress.json").exists()
+        # H12: two variants evaluated means exactly two trial rows appended.
+        rows = ledger_store.read_rows("trials.csv")
+        assert len(rows) == before + 2
+        assert all(res["sweep_id"] in r["notes"] for r in rows[-2:])
+        for r in res["rows"]:
+            assert set(r["params"]) == {"rsi_oversold", "rsi_overbought"}
+            assert "is_expectancy_r" in r and "oos_expectancy_r" in r
+            assert "oos_retention" in r and "sufficient" in r
+            assert r["rank"] in (1, 2)
+        assert "H12" in res["honesty"]
+        assert res["split"]["is_fraction"] == pytest.approx(0.70)
+    finally:
+        _cleanup(doc["id"])
+
+
 def test_ai_proposal_patch_is_validated_like_a_human_edit(draft):
     """The collaborator's output obeys store.validate_patch; a bad patch is flagged, not applied."""
     errors = DS.validate_patch(draft, {"params": {"dev_atr_trigger": "lots"}})
