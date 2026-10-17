@@ -647,8 +647,29 @@ def shell_payload() -> dict[str, Any]:
     run = run_payload()
     engine_running = bool(run.get("present")) and not run.get("finished") and not run.get("halted")
 
+    # The strip's Claude lamp reflects what actually exists: the design collaborator (Step 7)
+    # when a key is configured. The runtime trading agent remains unintegrated either way and
+    # the detail keeps saying so — a green lamp here never implies AI can trade.
+    from tm.design import ai as design_ai
+
+    ai_st = design_ai.status()
+    claude_service = (
+        {
+            "state": "ok",
+            "detail": (
+                f"Design collaborator ready ({ai_st.get('model', 'claude')}). Runtime trading "
+                f"agent not integrated — AI proposes draft edits and interprets sweeps only."
+            ),
+        }
+        if ai_st.get("available")
+        else {
+            "state": "unconfigured",
+            "detail": "No API key for the design collaborator; runtime agent not integrated.",
+        }
+    )
+
     return {
-        "product": "AUTO TRADE",
+        "product": "FREEDONIA",
         "environment": "DEMO",
         "environment_reason": (
             "No order-transmission code path exists. PAPER/LIVE require an execution adapter "
@@ -672,10 +693,7 @@ def shell_payload() -> dict[str, Any]:
                 "state": "ok",
                 "detail": "Deterministic checkers and sizing gates active in-process.",
             },
-            "claude": {
-                "state": "unconfigured",
-                "detail": "Runtime agent not integrated. Research runs only as development-time tooling.",
-            },
+            "claude": claude_service,
             "engine": {
                 "state": "running" if engine_running else "idle",
                 "detail": "Simulated engine loop." if engine_running else "No simulation running.",
