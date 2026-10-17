@@ -43,8 +43,7 @@
   <nav class="tabs" role="tablist" aria-label="Workspaces">
     <button class="tab is-on" role="tab" data-view="command" aria-selected="true">Command Center</button>
     <button class="tab" role="tab" data-view="desk" aria-selected="false">Trading Desk</button>
-    <button class="tab" role="tab" data-view="lab" aria-selected="false">Strategy Lab</button>
-    <button class="tab" role="tab" data-view="design" aria-selected="false">Design Center</button>
+    <button class="tab" role="tab" data-view="design" aria-selected="false">Strategy Studio</button>
   </nav>
   <div class="topbar-actions">
     <button id="palette-open" type="button" class="btn-quiet" title="Command palette (Ctrl+K)">Ctrl+K</button>
@@ -87,13 +86,15 @@
     </ol>
 
     <h3>Where the data comes from today</h3>
-    <p>There is no broker connection yet. Every chart, scan and simulation runs on
-      <strong>synthetic bars</strong> from a deterministic generator: the same seed always
-      produces identical bars, and you pick the market character (trending, mean-reverting,
-      regime-switching, noise). Everything synthetic is labelled synthetic. These runs prove the
-      <em>machinery</em> works — rules, sizing, stops, circuit breakers — and say nothing about
-      profit. Real market data lands in <code>data/bars/</code> when the IBKR connection is
-      built, and only five years of real history can qualify a strategy for promotion.</p>
+    <p>There is no broker connection yet. Run
+      <code>python tools/fetch_free_data.py</code> to download <strong>real free data</strong>
+      into <code>data/bars/</code>: crypto candles from Coinbase's public API (years of 15m/1h
+      history) and futures prices from Yahoo (about 60 days of 15m, two years of 1h). Charts,
+      scans and the Trading Desk use stored real bars automatically and label their source.
+      Anything without stored bars uses <strong>synthetic bars</strong> from a deterministic
+      generator — same seed, identical bars, you pick the market character — and is labelled
+      synthetic. Either way these runs prove the <em>machinery</em>; only five years of
+      qualified history can promote a strategy.</p>
 
     <h3>Timeframes: every strategy reads three</h3>
     <p>A strategy is multi-timeframe by construction: the <strong>context</strong> frame grants
@@ -341,6 +342,10 @@
 
 <!-- ===================== STRATEGY LAB ===================== -->
 <div class="view one-col" id="view-lab" hidden>
+  <div class="viewswitch studio-strip" role="tablist" aria-label="Strategy Studio sections">
+    <button class="vbtn" data-studio="design" role="tab" aria-selected="false">Design</button>
+    <button class="vbtn is-on" data-studio="lab" role="tab" aria-selected="true">Evidence &amp; tests</button>
+  </div>
   <main class="main">
     <section class="panel" aria-labelledby="val-h">
       <h2 id="val-h">Validation and search cost</h2>
@@ -393,6 +398,10 @@
 
 <!-- ===================== DESIGN CENTER ===================== -->
 <div class="view" id="view-design" hidden>
+  <div class="viewswitch studio-strip" role="tablist" aria-label="Strategy Studio sections">
+    <button class="vbtn is-on" data-studio="design" role="tab" aria-selected="true">Design</button>
+    <button class="vbtn" data-studio="lab" role="tab" aria-selected="false">Evidence &amp; tests</button>
+  </div>
   <div class="shell design-shell3">
 
     <!-- strategy tree -->

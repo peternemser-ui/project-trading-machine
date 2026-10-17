@@ -982,3 +982,6 @@ tbody tr.clickable:hover, tbody tr.clickable:focus-visible { background: var(--g
 .guide-flow li { margin: 0.45rem 0; color: var(--text-secondary); line-height: 1.5; }
 .guide-flow strong { color: var(--text-primary); }
 .guide-actions { margin-top: 1.3rem; text-align: right; }
+
+/* Strategy Studio section strip: Design | Evidence & tests, one unit, two sections. */
+.studio-strip { padding: var(--gap) var(--gap) 0; max-width: 108rem; }

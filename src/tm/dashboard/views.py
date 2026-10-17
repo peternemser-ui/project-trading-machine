@@ -124,6 +124,51 @@ def _bars_needed(setup_tf, ctx_tf) -> int:
     return max(6000, CONTEXT_WARMUP_BARS * ratio)
 
 
+def _bars_source_note(symbol: str, tf) -> str:
+    """The provenance sidecar written by tools/fetch_free_data.py, if one exists."""
+    import json as _json
+
+    from tm.data.store import bar_path
+
+    p = bar_path(symbol, tf).with_suffix(".meta.json")
+    if p.exists():
+        try:
+            m = _json.loads(p.read_text(encoding="utf-8"))
+            return f" · {m.get('source', 'unknown source')} — {m.get('proxy_note', '')}"
+        except (OSError, _json.JSONDecodeError):
+            return ""
+    return ""
+
+
+def _load_or_generate(symbol: str, inst, setup_tf, ctx_tf, regime: str):
+    """Stored REAL bars when the store has them, labelled synthetic bars otherwise.
+
+    Returns ``(bars, source, synthetic)``. One function so the Desk, the scan and the chart
+    preview can never disagree about which data a strategy was evaluated on.
+    """
+    from tm.data.store import available, read_bars
+    from tm.data.synthetic import Regime, SyntheticSpec, generate
+
+    if setup_tf.value in available().get(symbol, []):
+        bars = read_bars(symbol, setup_tf)
+        source = (f"REAL data/bars/{symbol}/{setup_tf.value}.parquet"
+                  f"{_bars_source_note(symbol, setup_tf)}")
+        return bars, source, False
+
+    n_bars = _bars_needed(setup_tf, ctx_tf)
+    bars = generate(
+        SyntheticSpec(
+            symbol=symbol, timeframe=setup_tf, regime=Regime(regime), seed=7, n_bars=n_bars,
+            start=pd.Timestamp("2024-01-02 00:00Z"), start_price=inst.indicative_price_usd,
+            annual_vol=0.16,
+        ),
+        inst,
+    )
+    source = (f"SYNTHETIC ({regime}, seed 7, {n_bars:,} {setup_tf.value} bars) - no stored "
+              f"bars for {symbol} {setup_tf.value}")
+    return bars, source, True
+
+
 def tradedesk_payload(
     playbook: str = "s2_range_fade",
     symbol: str = "MES",
@@ -138,8 +183,7 @@ def tradedesk_payload(
     """
     from tm.alpha import sleeves
     from tm.alpha.sizing import PortfolioState
-    from tm.data.store import Timeframe, available, read_bars, resample
-    from tm.data.synthetic import Regime, SyntheticSpec, generate
+    from tm.data.store import Timeframe, resample
     from tm.features.features import at_bar, compute_frame
     from tm.governance import pipeline
     from tm.design import store as DS
@@ -150,27 +194,8 @@ def tradedesk_payload(
 
     setup_tf = Timeframe(sl.setup_tf)
     ctx_tf = Timeframe(sl.context_tf)
-    n_bars = _bars_needed(setup_tf, ctx_tf)
 
-    have = available().get(symbol, [])
-    if setup_tf.value in have:
-        bars = read_bars(symbol, setup_tf)
-        source = f"data/bars/{symbol}/{setup_tf.value}.parquet"
-        synthetic = False
-    else:
-        bars = generate(
-            SyntheticSpec(
-                symbol=symbol, timeframe=setup_tf, regime=Regime(regime), seed=7,
-                n_bars=n_bars, start=pd.Timestamp("2024-01-02 00:00Z"),
-                start_price=inst.indicative_price_usd, annual_vol=0.16,
-            ),
-            inst,
-        )
-        source = (
-            f"SYNTHETIC ({regime}, seed 7, {n_bars:,} {setup_tf.value} bars) - no stored bars "
-            f"for {symbol} {setup_tf.value}"
-        )
-        synthetic = True
+    bars, source, synthetic = _load_or_generate(symbol, inst, setup_tf, ctx_tf, regime)
 
     setup_frame = compute_frame(bars, inst, setup_tf)
     ctx_frame = compute_frame(resample(bars, ctx_tf), inst, ctx_tf)
@@ -307,7 +332,6 @@ def scan_payload(playbook: str, symbol: str, simulate: bool, regime: str, limit:
     from tm.alpha import sleeves
     from tm.alpha.sizing import PortfolioState
     from tm.data.store import Timeframe, resample
-    from tm.data.synthetic import Regime, SyntheticSpec, generate
     from tm.features.features import at_bar, compute_frame
     from tm.governance import pipeline
     from tm.design import store as DS
@@ -316,16 +340,8 @@ def scan_payload(playbook: str, symbol: str, simulate: bool, regime: str, limit:
     inst = I.get(symbol)
     equity = float(risk_config()["capital"]["reference_equity_usd"])
     setup_tf, ctx_tf = Timeframe(sl.setup_tf), Timeframe(sl.context_tf)
-    n_bars = _bars_needed(setup_tf, ctx_tf)
 
-    bars = generate(
-        SyntheticSpec(
-            symbol=symbol, timeframe=setup_tf, regime=Regime(regime), seed=7, n_bars=n_bars,
-            start=pd.Timestamp("2024-01-02 00:00Z"), start_price=inst.indicative_price_usd,
-            annual_vol=0.16,
-        ),
-        inst,
-    )
+    bars, source, synthetic = _load_or_generate(symbol, inst, setup_tf, ctx_tf, regime)
     sf = compute_frame(bars, inst, setup_tf)
     cf = compute_frame(resample(bars, ctx_tf), inst, ctx_tf)
     pf = PortfolioState(equity=equity, free_margin=equity * 0.25)
@@ -367,6 +383,7 @@ def scan_payload(playbook: str, symbol: str, simulate: bool, regime: str, limit:
 
     return {
         "playbook": playbook, "symbol": symbol, "regime": regime, "simulate": simulate,
+        "data_source": source, "synthetic": synthetic,
         "evaluated": evaluated, "traded": traded,
         "stop_stages": [{"stage": k, "count": v} for k, v in counts.items() if v],
         "gates": [
@@ -1072,9 +1089,11 @@ def design_test(draft_id: str, symbol: str = "", regime: str = "") -> dict[str, 
     if symbol not in doc["universe"]:
         raise ValueError(f"{symbol} is not in this strategy's universe")
     out = scan_payload(draft_id, symbol, True, regime, limit=250)
+    kind = "Diagnostic on REAL stored bars" if not out["synthetic"] else "Synthetic-bar diagnostic"
     out["note"] = (
-        "Synthetic-bar diagnostic. It shows which stage refuses the strategy and how often it "
-        "would fire — not whether it makes money. Promotion evidence comes from Module 10."
+        f"{kind} ({out['data_source']}). It shows which stage refuses the strategy and how "
+        "often it would fire — not whether it makes money. Promotion evidence comes from "
+        "Module 10."
     )
     return out
 
@@ -1147,7 +1166,6 @@ def design_preview(name: str, symbol: str = "", regime: str = "") -> dict[str, A
     from tm.alpha.sleeves.rsi_reversion import RsiReversion
     from tm.alpha.sleeves.trend_follow import TrendFollow
     from tm.data.store import Timeframe, closed_context_indices, resample
-    from tm.data.synthetic import Regime, SyntheticSpec, generate
     from tm.features.features import at_bar, compute_frame
     from tm.design import store as DS
 
@@ -1160,15 +1178,7 @@ def design_preview(name: str, symbol: str = "", regime: str = "") -> dict[str, A
     regime = regime or ("trending" if is_trend else "mean_reverting")
 
     setup_tf, ctx_tf = Timeframe(sl.setup_tf), Timeframe(sl.context_tf)
-    n_bars = _bars_needed(setup_tf, ctx_tf)
-    bars = generate(
-        SyntheticSpec(
-            symbol=symbol, timeframe=setup_tf, regime=Regime(regime), seed=7, n_bars=n_bars,
-            start=pd.Timestamp("2024-01-02 00:00Z"), start_price=inst.indicative_price_usd,
-            annual_vol=0.16,
-        ),
-        inst,
-    )
+    bars, source, synthetic = _load_or_generate(symbol, inst, setup_tf, ctx_tf, regime)
     sf = compute_frame(bars, inst, setup_tf)
     cf = compute_frame(resample(bars, ctx_tf), inst, ctx_tf)
     cis = closed_context_indices(cf["ts"], ctx_tf, sf["ts"], setup_tf)
@@ -1250,17 +1260,18 @@ def design_preview(name: str, symbol: str = "", regime: str = "") -> dict[str, A
     return {
         "playbook": name,
         "symbol": symbol,
-        "regime": regime,
-        "synthetic": True,
-        "seed": 7,
+        "regime": regime if synthetic else "real",
+        "synthetic": synthetic,
+        "seed": 7 if synthetic else None,
+        "source": source,
         "timeframes": {"context": ctx_tf.value, "setup": setup_tf.value},
         "bars": out_bars,
         "overlays": overlays,
         "pane": pane,
         "markers": markers,
         "note": (
-            f"SYNTHETIC bars ({regime}, seed 7) at {setup_tf.value}; context {ctx_tf.value} "
-            f"from completed bars only. Markers are pre-gate signal verdicts, not trades."
+            f"{source}. Context {ctx_tf.value} from completed bars only. Markers are pre-gate "
+            f"signal verdicts, not trades."
         ),
     }
 

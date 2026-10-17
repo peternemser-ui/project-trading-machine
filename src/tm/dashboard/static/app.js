@@ -1321,14 +1321,18 @@ window.TM = { $, el, svg, fmt, css, showTip, hideTip, attachTip, table };
  * hash routes so Back/Forward restore the previous selection. */
 const VIEWS = ["command", "desk", "lab", "design", "ops", "readiness"];
 const LEGACY_NAMES = { measure: "command", admin: "ops" };
+/* The Strategy Studio is one unit with two sections: Design (view "design") and
+ * Evidence & tests (view "lab"). The lab has no header tab of its own; both sections light
+ * the same Strategy Studio tab and switch via the strip at the top of each. */
+const TAB_OF = { lab: "design" };
 
 /* One sentence per workspace, shown under the operations strip. The names are spec-mandated;
  * this line is what makes them legible to someone who did not write the spec. */
 const VIEW_SUBTITLES = {
   command: "Supervise what is running: calibration, capital, and what needs you. Mostly empty until real decisions accumulate — that is honest, not broken.",
   desk: "Ask one strategy about one instrument right now: every rule it checked, the value it saw, every gate, and the exact ticket it would place.",
-  lab: "Run the test suites and the validation harness. Promotion takes evidence from here, never a good-looking chart.",
-  design: "Build strategies: create a draft, set its timeframes and thresholds, chart it, test it, save it to a file. Start here.",
+  lab: "Strategy Studio — Evidence & tests: the test suites and the validation harness. Promotion takes evidence from here, never a good-looking chart.",
+  design: "Strategy Studio — Design: create a draft, set its timeframes and thresholds, chart it, test it, save it to a file. Start here.",
   ops: "Service health, data store contents, and operational jobs.",
   readiness: "Everything that still blocks live trading, by name. Live stays locked until each gate is configured.",
 };
@@ -1341,7 +1345,7 @@ async function showView(name, { push = true } = {}) {
     if (node) node.hidden = v !== name;
   }
   for (const b of document.querySelectorAll(".tab")) {
-    const on = b.dataset.view === name;
+    const on = b.dataset.view === (TAB_OF[name] || name);
     b.classList.toggle("is-on", on);
     b.setAttribute("aria-selected", on ? "true" : "false");
   }
@@ -1379,6 +1383,9 @@ window.TM.showView = showView; // views.js navigates (e.g. Design Center -> Trad
 for (const b of document.querySelectorAll(".tab")) {
   b.addEventListener("click", () => showView(b.dataset.view));
 }
+for (const b of document.querySelectorAll(".studio-strip .vbtn")) {
+  b.addEventListener("click", () => showView(b.dataset.studio));
+}
 window.addEventListener("hashchange", () => {
   const v = viewFromHash();
   if (v) showView(v, { push: false });
@@ -1391,8 +1398,8 @@ window.addEventListener("hashchange", () => {
 const PALETTE_ITEMS = [
   { label: "Command Center", kind: "workspace", go: "command" },
   { label: "Trading Desk", kind: "workspace", go: "desk" },
-  { label: "Strategy Lab", kind: "workspace", go: "lab" },
-  { label: "Design Center", kind: "workspace", go: "design" },
+  { label: "Strategy Studio — Design", kind: "workspace", go: "design" },
+  { label: "Strategy Studio — Evidence & tests", kind: "workspace", go: "lab" },
   { label: "System Operations", kind: "destination", go: "ops" },
   { label: "Production Readiness", kind: "destination", go: "readiness" },
   { label: "Instrument universe", kind: "panel", go: "lab", anchor: "uni-h" },

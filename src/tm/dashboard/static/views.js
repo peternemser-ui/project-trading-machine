@@ -1059,10 +1059,12 @@ function drawPreview(mount, d, doc) {
   symSel.addEventListener("change", () => { mount.dataset.symbol = symSel.value; renderChart(); });
   regSel.addEventListener("change", () => { mount.dataset.regime = regSel.value; renderChart(); });
   ctl.appendChild(symSel);
-  ctl.appendChild(regSel);
-  ctl.appendChild(el("span", { class: "chip warn" }, "SYNTHETIC"));
+  if (d.synthetic) ctl.appendChild(regSel); // the regime only shapes generated data
+  ctl.appendChild(el("span", { class: d.synthetic ? "chip warn" : "chip pass" },
+    d.synthetic ? "SYNTHETIC" : "REAL DATA"));
   ctl.appendChild(el("span", { class: "cap" },
-    `${d.timeframes.setup} bars · context ${d.timeframes.context} from completed bars only · seed ${d.seed}`));
+    `${d.timeframes.setup} bars · context ${d.timeframes.context} from completed bars only` +
+    (d.synthetic ? ` · seed ${d.seed}` : "")));
   mount.appendChild(ctl);
 
   const bars = d.bars;
@@ -1090,8 +1092,9 @@ function drawPreview(mount, d, doc) {
   svgEl.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svgEl.setAttribute("role", "img");
   svgEl.setAttribute("aria-label",
-    `Synthetic ${d.regime} preview of ${d.playbook} on ${d.symbol}: ${n} ${d.timeframes.setup} candles, ` +
-    `${d.markers.length} pre-gate signal markers. Marker details are in the table below the chart.`);
+    `${d.synthetic ? "Synthetic " + d.regime : "Real-data"} preview of ${d.playbook} on ${d.symbol}: ` +
+    `${n} ${d.timeframes.setup} candles, ${d.markers.length} pre-gate signal markers. ` +
+    `Marker details are in the table below the chart.`);
 
   const txt = (xx, yy, s, anchor, color) => {
     const t = document.createElementNS(SVG, "text");

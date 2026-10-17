@@ -178,12 +178,18 @@ def test_research_templates_create_prewritten_drafts():
         _cleanup(doc_b["id"])
 
 
-def test_design_preview_payload_is_honest_and_complete():
+def test_design_preview_payload_is_honest_and_complete(monkeypatch):
     """The chart preview serves the engine's own series and pre-gate markers, labelled
     synthetic, and every marker indexes a bar inside the served window."""
     import json
 
     from tm.dashboard import views
+
+    # Hermetic: whatever real bars this machine has fetched, this test exercises the
+    # synthetic fallback path.
+    import tm.data.store as data_store
+
+    monkeypatch.setattr(data_store, "available", lambda **k: {})
 
     doc = DS.create_from_template("tpl_a")
     try:
