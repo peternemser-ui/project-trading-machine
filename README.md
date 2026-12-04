@@ -7,6 +7,12 @@ A deterministic alpha layer wrapped in a calibrated governance layer.
 connection. Nothing is tradeable** — `spec_verified` is `no` for every instrument, which is a
 hard gate until the registry is reconciled against IBKR `reqContractDetails`.
 
+## Licence and nature of this software
+
+MIT (see `LICENSE`). This is a research and simulation system: it contains no broker connection and
+transmits no orders. Strategies are deterministic and operator-authored; no component calls a language
+model. Nothing here constitutes financial advice or a recommendation to trade.
+
 Read `CLAUDE.md` first. It is the doctrine log: the precedence stack, the pre-registered
 thresholds, the hard rules and what each one's enforcing checker is, the venue facts, and every
 dated decision with what it supersedes. It is the authority; this file is orientation.
