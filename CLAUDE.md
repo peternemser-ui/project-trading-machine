@@ -175,6 +175,28 @@ question. No automatic Sunday resume until the operator confirms the week bounda
 
 ## 6. Dated entries
 
+### 2026-12-03 — The AI-operation requirement is withdrawn; rules-only is now doctrine
+Supersedes AUTO_TRADE_SPEC R05, spec section 12 (AI-directed money management) and spec section 17
+(Architecture and Claude integration). Those sections are withdrawn in full.
+
+The system is **rules-only**. Every strategy is deterministic and operator-authored. No component may
+call a language model, research, self-improve, or make a production decision. The design collaborator
+(`src/tm/design/ai.py`), its dashboard route, and its interface panel are deleted; no model call of any
+kind remains in the codebase, and the operations strip now reports the AI service as `absent` rather
+than `unconfigured`, so the interface cannot imply a capability that does not exist.
+
+Rationale, and why this is a strengthening rather than a loss: the 2026-10-11 entry already removed LLM
+seats from the per-signal hot path, on the reasoning that a frontier-model chain is too slow, too
+costly, non-deterministic and **unbacktestable**, and that determinism is what makes golden replay and
+the audit trail trustworthy. R05 survived that decision only as unimplemented aspiration, and it
+contradicted the layer architecture actually built. Carrying a requirement the code deliberately does
+not satisfy is precisely the `[PROSE-ONLY]` failure mode section 3 exists to prevent. The honest move is
+to withdraw it rather than leave it standing as an unenforced rule.
+
+`scikit-learn` remains in the dependency set for purged cross-validation only — detecting overfitting,
+never fitting a model. Calibration (`calibration.csv`) scores pre-registered probability forecasts after
+the fact with Brier and log-loss contributions; it updates nothing.
+
 ### 2026-10-11 — Initial doctrine
 Established section 0 precedence stack, section 1 loss function, section 2 pre-registered thresholds,
 section 3 hard rules H1-H15, section 4 venue facts, section 5 open conflicts C1-C3. Supersedes nothing.

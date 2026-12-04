@@ -647,26 +647,12 @@ def shell_payload() -> dict[str, Any]:
     run = run_payload()
     engine_running = bool(run.get("present")) and not run.get("finished") and not run.get("halted")
 
-    # The strip's Claude lamp reflects what actually exists: the design collaborator (Step 7)
-    # when a key is configured. The runtime trading agent remains unintegrated either way and
-    # the detail keeps saying so — a green lamp here never implies AI can trade.
-    from tm.design import ai as design_ai
-
-    ai_st = design_ai.status()
-    claude_service = (
-        {
-            "state": "ok",
-            "detail": (
-                f"Design collaborator ready ({ai_st.get('model', 'claude')}). Runtime trading "
-                f"agent not integrated — AI proposes draft edits and interprets sweeps only."
-            ),
-        }
-        if ai_st.get("available")
-        else {
-            "state": "unconfigured",
-            "detail": "No API key for the design collaborator; runtime agent not integrated.",
-        }
-    )
+    # The design collaborator was removed: this system contains no model call of any kind.
+    # The lamp stays dark and says so, so the strip cannot imply an AI capability that is absent.
+    claude_service = {
+        "state": "absent",
+        "detail": "No AI component exists. Strategies are rule-based and authored by the operator.",
+    }
 
     return {
         "product": "FREEDONIA",
@@ -1033,7 +1019,6 @@ def hard_rules_status() -> list[dict[str, Any]]:
 
 
 def design_payload() -> dict[str, Any]:
-    from tm.design import ai as design_ai
     from tm.design import store as DS
 
     reg = I.registry()
@@ -1049,7 +1034,7 @@ def design_payload() -> dict[str, Any]:
             {"symbol": s, "cluster": i.cluster, "spec_verified": i.spec_verified}
             for s, i in reg.items()
         ],
-        "ai": design_ai.status(),
+        "ai": {"available": False, "detail": "No AI component exists."},
     }
 
 
@@ -1378,7 +1363,3 @@ def design_sweep_status(draft_id: str) -> dict[str, Any]:
     return out
 
 
-def design_ai_propose(draft_id: str, request: str) -> dict[str, Any]:
-    from tm.design import ai as design_ai
-
-    return design_ai.propose(draft_id, request)

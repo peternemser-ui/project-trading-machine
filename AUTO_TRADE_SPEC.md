@@ -7,6 +7,16 @@
 **Target:** One user, local Windows workstation, Interactive Brokers  
 **Status:** Ready for implementation planning and interface development. This document does not authorize live trading, purchases, or changes to an existing live account.
 
+> **Amendment, 2026-12-03 — the AI-operation requirement is withdrawn.**
+> Requirement R05, section 12 (AI-directed money management and capital policy) and section 17
+> (Architecture and Claude integration) are **withdrawn in full** and are retained below only as
+> superseded history. See the dated entry of the same date in `CLAUDE.md`.
+>
+> This system is **rules-only and paper-only**. Strategies are deterministic and authored by the
+> operator. No component calls a language model, researches, self-improves, or makes any production
+> decision. There is no broker connection and no order path. Where the text below describes an AI
+> agent operating the system, that design is not built, not planned, and not permitted.
+
 ---
 
 ## 1. Product objective

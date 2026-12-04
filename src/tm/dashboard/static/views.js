@@ -599,7 +599,6 @@ export async function initAdmin() {
 let GD = null;          // /api/design payload
 let GSEL = null;        // { kind: "draft" | "builtin", id }
 let GWIRED = false;
-let AI_PROPOSAL = null;
 
 async function postJSON(url, body) {
   const r = await fetch(url, {
@@ -617,9 +616,6 @@ export async function initDesign() {
   if (!PLAYBOOKS) PLAYBOOKS = await getJSON("/api/playbooks");
   wireDesign();
   renderTrees();
-  $("ai-status").textContent = GD.ai.available
-    ? `Model ${GD.ai.model}. ${GD.ai.credentials_hint || ""}`
-    : GD.ai.reason;
   if (GSEL && findDoc(GSEL)) selectG(GSEL.kind, GSEL.id);
   else if (GD.drafts.length) selectG("draft", GD.drafts[0].id);
   else selectG("builtin", PLAYBOOKS.playbooks.find((p) => !p.draft).name);
@@ -650,7 +646,6 @@ function wireDesign() {
   $("g-delete").addEventListener("click", deleteDraft);
   $("g-import").addEventListener("click", () => $("g-import-file").click());
   $("g-import-file").addEventListener("change", importStrategyFile);
-  $("ai-send").addEventListener("click", askClaude);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeNewStrat();
   });
@@ -702,8 +697,6 @@ function markTree() {
 
 function selectG(kind, id) {
   GSEL = { kind, id };
-  AI_PROPOSAL = null;
-  $("ai-out").replaceChildren();
   $("g-errors").hidden = true;
   $("g-results").hidden = true;
   markTree();
@@ -766,13 +759,6 @@ function selectG(kind, id) {
       b.title = isDraft ? "" : why + " — select or create a draft.";
     }
   }
-  const aiReady = GD.ai && GD.ai.available;
-  $("ai-request").disabled = !isDraft;
-  $("ai-send").disabled = !isDraft || !aiReady;
-  if (!aiReady) $("ai-send").title = GD.ai.reason || "Collaborator unavailable.";
-  $("ai-request").placeholder = isDraft
-    ? "e.g. Make this stricter about volatility so it only fades quiet markets. Or: review my mechanism section and poke holes in it."
-    : "Select or create a draft — built-in playbooks are read-only.";
 }
 
 function showGView(name) {
@@ -1478,28 +1464,9 @@ function renderSweepResults(doc, res) {
   }
   box.appendChild(el("p", { class: "cap" }, res.honesty));
 
-  const actions = el("div", { class: "opt-row" });
-  const ask = el("button", { type: "button", class: "btn" }, "Ask Claude to interpret this sweep");
-  ask.disabled = !(GD.ai && GD.ai.available);
-  if (ask.disabled) ask.title = (GD.ai && GD.ai.reason) || "Collaborator unavailable.";
-  ask.addEventListener("click", () => {
-    const top = res.rows.slice(0, 8).map((r) =>
-      `#${r.rank} ${Object.entries(r.params).map(([k, v]) => `${k}=${v}`).join(" ")} | ` +
-      `IS n=${r.is_n} exp=${r.is_expectancy_r}R win=${(r.is_win_rate * 100).toFixed(0)}% | ` +
-      `OOS n=${r.oos_n} exp=${r.oos_expectancy_r}R keeps=${r.oos_retention === null ? "n/a" : r.oos_retention}`
-    ).join("\n");
-    $("ai-request").value =
-      `I swept ${res.variants} variants of ${res.params_swept.join(", ")} on ${res.symbol} ` +
-      `(${res.synthetic ? "synthetic" : "real"} data, IS/OOS split at ${res.split.split_ts}). Top rows:\n${top}\n\n` +
-      `Interpret this honestly: which rows look like a stable region rather than an isolated peak, ` +
-      `how bad is the IS→OOS decay, and is there a parameter change worth proposing — or should I ` +
-      `leave the defaults alone? If a change is justified, propose it as a patch.`;
-    $("ai-request").focus();
-  });
-  actions.appendChild(ask);
-  actions.appendChild(el("span", { class: "cap" },
-    "Interpretation goes through Step 7; applying any change is your explicit Save on Step 3."));
-  box.appendChild(actions);
+  box.appendChild(el("p", { class: "cap" },
+    "Read the sweep yourself: a stable region beats an isolated peak, and IS→OOS decay is the "
+    + "number that matters. Any parameter change is your explicit Save on Step 3 and logs a trial."));
 }
 
 function applySweepRow(row) {
@@ -1827,101 +1794,6 @@ async function openInDesk() {
   }
 }
 
-// ----- Claude collaborator
-
-async function askClaude() {
-  if (!GSEL || GSEL.kind !== "draft") return;
-  const doc = findDoc(GSEL);
-  const req = $("ai-request").value.trim();
-  const out = $("ai-out");
-  if (!req) { $("ai-request").focus(); return; }
-  $("ai-send").disabled = true;
-  $("ai-busy").hidden = false;
-  out.replaceChildren();
-  let d;
-  try {
-    d = await postJSON("/api/design/ai", { id: doc.id, request: req });
-  } catch (e) {
-    d = { ok: false, error: e.message };
-  }
-  $("ai-send").disabled = false;
-  $("ai-busy").hidden = true;
-
-  if (!d.ok) {
-    const box = el("div", { class: "empty" });
-    box.appendChild(el("strong", {}, "No proposal. "));
-    box.appendChild(document.createTextNode(d.error || "Unknown error."));
-    if (d.raw) box.appendChild(el("pre", { class: "console small" }, d.raw));
-    out.appendChild(box);
-    return;
-  }
-
-  AI_PROPOSAL = d;
-  out.appendChild(el("h3", {}, "Proposal"));
-  out.appendChild(el("p", { class: "ai-expl" }, d.explanation || "(no explanation given)"));
-
-  if (!d.diff.length) {
-    out.appendChild(el("p", { class: "cap" }, "No changes proposed — the advice above is the whole answer."));
-  } else {
-    const t = el("table", { class: "difftable" });
-    const hr = el("tr");
-    for (const h of ["Field", "Current", "Proposed"]) hr.appendChild(el("th", {}, h));
-    t.appendChild(el("thead")).appendChild(hr);
-    const tb = el("tbody");
-    for (const r of d.diff) {
-      const tr = el("tr");
-      tr.appendChild(el("td", { class: "mono" }, r.field));
-      tr.appendChild(el("td", { class: "mono old" }, JSON.stringify(r.old)));
-      tr.appendChild(el("td", { class: "mono new" }, JSON.stringify(r.new)));
-      tb.appendChild(tr);
-    }
-    t.appendChild(tb);
-    const wrap = el("div", { class: "table-wrap" });
-    wrap.appendChild(t);
-    out.appendChild(wrap);
-  }
-
-  for (const err of d.validation_errors || []) {
-    out.appendChild(el("div", { class: "gerrors" }, "Blocked by validation: " + err));
-  }
-
-  const actions = el("div", { class: "ai-actions" });
-  const apply = el("button", { type: "button", class: "btn" }, "Apply to draft");
-  apply.disabled = !d.applicable;
-  if (!d.applicable) {
-    apply.title = d.diff.length ? "The proposal failed validation." : "Nothing to apply.";
-  }
-  apply.addEventListener("click", applyProposal);
-  const discard = el("button", { type: "button", class: "btn-quiet" }, "Discard");
-  discard.addEventListener("click", () => { AI_PROPOSAL = null; out.replaceChildren(); });
-  actions.appendChild(apply);
-  actions.appendChild(discard);
-  out.appendChild(actions);
-  out.appendChild(el("p", { class: "cap" },
-    `Model ${d.model}. ${d.usage.input_tokens.toLocaleString()} tokens in, ` +
-    `${d.usage.output_tokens.toLocaleString()} out. Applying logs a trial (H12).`));
-}
-
-async function applyProposal() {
-  if (!AI_PROPOSAL || !GSEL || GSEL.kind !== "draft") return;
-  const doc = findDoc(GSEL);
-  try {
-    const updated = await postJSON("/api/design/save", { id: doc.id, patch: AI_PROPOSAL.patch });
-    const i = GD.drafts.findIndex((x) => x.id === doc.id);
-    GD.drafts[i] = updated;
-    PLAYBOOKS = null;
-    AI_PROPOSAL = null;
-    renderTrees();
-    selectG("draft", updated.id);
-    const er = $("g-errors");
-    er.hidden = false;
-    er.className = "gerrors ok";
-    er.textContent = `Applied as rev ${updated.rev} and logged as a trial (H12).`;
-    setTimeout(() => { er.hidden = true; er.className = "gerrors"; }, 5000);
-  } catch (e) {
-    alert_("Could not apply: " + e.message);
-  }
-}
 
 // ---------------------------------------------------------------- readiness
 

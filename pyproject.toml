@@ -1,6 +1,7 @@
 [project]
 name = "trading-machine"
 version = "0.1.0"
+license = { text = "MIT" }
 description = "Multi-asset near-24/7 systematic trading system with a deterministic alpha layer and a calibrated governance layer"
 requires-python = ">=3.12"
 

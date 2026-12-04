@@ -866,13 +866,3 @@ async def design_sweep_status(request: Request) -> JSONResponse:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
-@app.post("/api/design/ai")
-async def design_ai(request: Request) -> JSONResponse:
-    _authorise(request)
-    from tm.dashboard import views
-
-    body = await _json_body(request)
-    try:
-        return JSONResponse(views.design_ai_propose(str(body.get("id", "")), str(body.get("request", ""))))
-    except (KeyError, ValueError) as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e

@@ -1,4 +1,11 @@
 # AUTO TRADE
+
+> **Amendment, 2026-12-03 — the AI-operation requirement is withdrawn.**
+> Requirement R05, section 12 (AI-directed money management) and section 17 (Architecture and Claude
+> integration) are **withdrawn in full** and retained only as superseded history. See the dated entry
+> of the same date in `CLAUDE.md`. This system is rules-only and paper-only: strategies are
+> deterministic and operator-authored, no component calls a language model or makes any production
+> decision, and there is no broker connection or order path.
 ## Product, interface and implementation specification for Claude Code
 
 **Version:** 1.0  
