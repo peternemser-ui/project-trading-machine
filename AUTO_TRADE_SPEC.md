@@ -21,7 +21,7 @@
 
 ## 1. Product objective
 
-Refine the existing application into a coherent trading workstation that combines AI-assisted proprietary strategy design, reproducible validation, automated execution of approved strategies, manual intervention, and continuous portfolio supervision.
+Refine the existing application into a coherent trading workstation that combines operator-authored strategy design, reproducible validation, automated execution of approved strategies, manual intervention, and continuous portfolio supervision.
 
 This is not a generic investment dashboard, a conversational chatbot with a trading button, or an unrestricted AI agent connected directly to a brokerage account. It is a local research-and-execution system with a professional terminal interface. Claude operates as the research and decision-making layer. Independent services enforce permissions, schedules, capital boundaries, protective-order management, and broker reconciliation.
 
@@ -743,7 +743,7 @@ A slow network call does not justify fabricating healthy state. Display measured
 
 ### Phase 0: Repository audit and safety baseline
 
-Inventory pages, widgets, routes, services, data models, charts, broker adapter, order behavior, background jobs, persistence, tests, and current live configuration. Map each existing feature to its new destination. Create a reversible branch and migration plan. Identify secrets and do not copy them into reports.
+Inventory pages, widgets, routes, services, data models, charts, broker adapter, order behavior, background jobs, persistence, tests, and current live configuration. Map each existing feature to its new destination. Create a reversible branch and migration plan. Identify any credentials or environment values and keep them out of reports.
 
 **Deliver:** `REPOSITORY_AUDIT.md`, feature migration map, architecture decision record, risk/unknown register, baseline tests, and demo-mode isolation proof. No live account changes.
 

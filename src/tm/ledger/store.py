@@ -181,7 +181,7 @@ def count_rows(filename: str) -> int:
 # The only two sanctioned mutation paths.
 # ---------------------------------------------------------------------------
 
-#: Label columns that adjudication is permitted to fill. Anything else is off limits.
+#: The only columns the adjudication step may write. Writes to any other column are rejected.
 _ADJUDICABLE_COLUMNS = frozenset(
     {
         "falsifier_outcome",

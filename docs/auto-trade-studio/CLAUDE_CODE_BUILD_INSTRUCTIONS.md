@@ -69,7 +69,7 @@ Research references are in `SOURCES.md`. References [D1–D5] were reviewed from
 | Music editor device/parameter views | Draft parameter forms with miniature chart previews, published ranges, and applied-value history | Changing chart appearance is distinct from changing trading logic. Production edits create validated intents or new drafts. |
 | Transport controls and loop regions | Research replay: play/pause, step bar/event, playback speed, selected analysis window | These controls exist only in Replay. A play icon never means authorize live trading. |
 
-Use original typography, colors, icons, component construction, and terminology. Do not copy commercial product assets or suggest affiliation. Music-like workflow should improve precision, not obscure what a button does.
+Use original typography, colors, icons, component construction, and terminology. Use original assets throughout and do not imply affiliation with any other product. Music-like workflow should improve precision, not obscure what a button does.
 
 ---
 

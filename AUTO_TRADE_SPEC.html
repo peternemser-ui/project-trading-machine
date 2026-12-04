@@ -26,7 +26,7 @@ code{font:12px/1.5 Consolas,ui-monospace,monospace;color:#C0D4F4;background:var(
 <strong>Status:</strong> Ready for implementation planning and interface development. This document does not authorize live trading, purchases, or changes to an existing live account.</p>
 <hr/>
 <h2 id="section-1">1. Product objective</h2>
-<p>Refine the existing application into a coherent trading workstation that combines AI-assisted proprietary strategy design, reproducible validation, automated execution of approved strategies, manual intervention, and continuous portfolio supervision.</p>
+<p>Refine the existing application into a coherent trading workstation that combines operator-authored strategy design, reproducible validation, automated execution of approved strategies, manual intervention, and continuous portfolio supervision.</p>
 <p>This is not a generic investment dashboard, a conversational chatbot with a trading button, or an unrestricted AI agent connected directly to a brokerage account. It is a local research-and-execution system with a professional terminal interface. Claude operates as the research and decision-making layer. Independent services enforce permissions, schedules, capital boundaries, protective-order management, and broker reconciliation.</p>
 <p>Preserve existing working functionality, data, integrations, and historical records. Inspect the repository before selecting frameworks or replacing components. The supplied screenshot establishes that the current experience is a long, dense report-style page with numerous charts, tables, and operational sections. Its small text is not sufficient to verify individual feature names or backend capabilities. Do not invent an inventory from the screenshot.</p>
 <p><strong>Primary experience:</strong> On opening the terminal, the user should immediately understand whether production is permitted to trade, whether positions have confirmed protection, how the trading pool is performing, what Claude is doing, and what requires attention.</p>
@@ -946,7 +946,7 @@ interface DecisionIntent {
 <hr/>
 <h2 id="section-21">21. Implementation priorities and deliverables</h2>
 <h3>Phase 0: Repository audit and safety baseline</h3>
-<p>Inventory pages, widgets, routes, services, data models, charts, broker adapter, order behavior, background jobs, persistence, tests, and current live configuration. Map each existing feature to its new destination. Create a reversible branch and migration plan. Identify secrets and do not copy them into reports.</p>
+<p>Inventory pages, widgets, routes, services, data models, charts, broker adapter, order behavior, background jobs, persistence, tests, and current live configuration. Map each existing feature to its new destination. Create a reversible branch and migration plan. Identify any credentials or environment values and keep them out of reports.</p>
 <p><strong>Deliver:</strong> <code>REPOSITORY_AUDIT.md</code>, feature migration map, architecture decision record, risk/unknown register, baseline tests, and demo-mode isolation proof. No live account changes.</p>
 <h3>Phase 1: Terminal shell and design system</h3>
 <p>Implement tokens, navigation, window identity, dock panels, dense grid, charts, operations strip, incident states and command palette. Build Command Center and Trading Desk layouts using explicitly labeled scenario fixtures. Add representative Lab and Design Center shells so navigation is complete.</p>
